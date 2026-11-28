@@ -1,8 +1,8 @@
 extends Node
 
 ## A string that names a method, a property or a signal which gets renamed is not renamed with it.
-## GDMaim warns about one given to call(), call_deferred(), connect() and the like when it exports,
-## which the configurations look for in the output of the export. The calls that would fail once
+## GDMaim warns about one given to call(), connect() and the like, or as the method, the property or the
+## signal of a dictionary, when it exports, which the configurations look for in the output of the export. The calls that would fail once
 ## the names are renamed are never made.
 
 signal ns_signal
@@ -35,6 +35,17 @@ func ns_not_run() -> void:
 func ns_not_run_either() -> void:
 	# Warned about: a StringName given to get() or set() of something else, which is not the key of a dictionary
 	get_parent().set(&"ns_property", 2)
+
+func ns_data() -> Array:
+	# Warned about: a string given as the method, the property or the signal of a dictionary
+	return [
+		{"method": "ns_method"},
+		{'property': &"ns_property"},
+		{"signal": "ns_signal"},
+		{method = "ns_method"},
+		# Not warned about: a string given as something else
+		{"text": "ns_method"},
+	]
 
 func run_case() -> String:
 	return "ok"

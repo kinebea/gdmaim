@@ -276,6 +276,12 @@ GDMaim - res://player.gd:12: "on_hit" is a name that gets renamed, but not in th
 
 A call by a name of Godot, like `call_deferred("queue_free")`, is not warned about, since that name is not renamed.
 
+It also warns about a string given as the value of the key `method`, `property` or `signal` of a Dictionary, as in `{"method": "on_hit"}`, which is likely called or read by that name somewhere else. A hint on that line would rename the keys of the Dictionary as well, so the warning asks for the name to be locked instead:
+
+```
+GDMaim - res://player.gd:30: "on_hit" is a name that gets renamed, but not in this string, which is given as the method of a dictionary. Add ##LOCK_SYMBOLS where it is declared to keep its name.
+```
+
 When one of those functions is given a name that is not written out, as in `get(property)`, GDMaim looks at the strings of the function the call is in. It warns about a string that is a name which gets renamed, as in `for property in ["speed", "jump"]`, but not about the key of a Dictionary. It also warns about a string put together with something else, as in `"slot_" + kind`, when a name that gets renamed begins or ends with it:
 
 ```

@@ -22,6 +22,8 @@ const NAME_ARGUMENTS : Dictionary = {
 const NAME_ARGUMENTS_OF_SELF : PackedStringArray = ["get", "set"]
 # The ones a Signal has as well, which take what to connect to and not a name
 const SIGNAL_METHODS : PackedStringArray = ["connect", "disconnect", "is_connected"]
+# The keys of a dictionary whose value is a name: { "method": "my_method" }
+const NAME_KEYS : PackedStringArray = ["method", "property", "signal"]
 # The tokens that are not code
 const NOT_CODE : int = _Token._Type.INDENTATION | _Token._Type.WHITESPACE | _Token._Type.COMMENT | _Token._Type.LINE_BREAK | _Token._Type.STATEMENT_BREAK
 # The functions which print what they are given, whose strings are not names
@@ -504,19 +506,24 @@ func _string_param_obfuscation(token : _Token, next_token : _Token) -> void:
 
 
 ## The strings which name something that gets renamed, given where a name is expected, as in
-## call_deferred("my_method"): the string stays as it is, unless a hint has it renamed as well.
-## Each one as [line of source, name]. Takes the output of run()
+## call_deferred("my_method") or { "method": "my_method" }: the string stays as it is, unless a hint has
+## it renamed as well. Each one as [line of source, name, the key of NAME_KEYS it is given as, or ""].
+## Takes the output of run()
 func find_unrenamed_names() -> Array:
 	var tokens : Array[_Token] = _get_code_tokens()
 	var found : Array = []
 	for i in tokens.size() - 1:
+		var key : String = ""
 		var at : int = _find_written_name(tokens, i)
+		if at < 0:
+			at = _find_keyed_name(tokens, i)
+			key = tokens[i].get_value(false)
 		if at < 0:
 			continue
 		var name : String = tokens[at].get_value(false)
 		var symbol : _SymbolTable._Symbol = _symbol_table.find_global_symbol(name)
 		if symbol and symbol.get_name() != name:
-			found.append([tokens[at].source_line, name])
+			found.append([tokens[at].source_line, name, key])
 	return found
 
 
@@ -595,6 +602,9 @@ func find_names_given_by_variable() -> Array:
 			depth += 1
 		elif token.is_punctuator() and ")]}".contains(token.get_value()):
 			depth -= 1
+		var keyed : int = _find_keyed_name(tokens, i)
+		if keyed >= 0:
+			written[keyed] = true
 		if token.is_string_literal() and !token.get_value(false).is_empty() and !PRINT_FUNCTIONS.has(_get_enclosing_call(tokens, i)):
 			var before : bool = i > 0 and tokens[i - 1].is_operator("+")
 			var after : bool = i + 1 < tokens.size() and tokens[i + 1].is_operator("+")
@@ -662,6 +672,40 @@ func _find_name_argument(tokens : Array[_Token], i : int) -> int:
 	if of_other and !(tokens[at].get_value() == "&" and !tokens[at].is_string_literal()):
 		return -1
 	return at
+
+
+# The string given alone as the value of a key of NAME_KEYS at the given token, as in { "method": "my_method" }
+# or { method = "my_method" }, or -1
+func _find_keyed_name(tokens : Array[_Token], i : int) -> int:
+	var token : _Token = tokens[i]
+	if i + 2 >= tokens.size() or !NAME_KEYS.has(token.get_value(false)):
+		return -1
+	if !(token.is_string_literal() and tokens[i + 1].is_punctuator(":")) and !(token.is_symbol() and tokens[i + 1].is_operator("=") and i > 0 and (tokens[i - 1].is_punctuator("{") or tokens[i - 1].is_punctuator(","))):
+		return -1
+	if token.is_symbol() and _get_enclosing_bracket(tokens, i) != "{":
+		return -1
+	var at : int = i + 2
+	# A StringName or a NodePath
+	if tokens[at].get_value() in ["&", "^"] and !tokens[at].is_string_literal():
+		at += 1
+	if at + 1 >= tokens.size() or !tokens[at].is_string_literal() or !(tokens[at + 1].is_punctuator(",") or tokens[at + 1].is_punctuator("}")):
+		return -1
+	return at
+
+
+# The bracket the given token is in, or "" for none
+func _get_enclosing_bracket(tokens : Array[_Token], i : int) -> String:
+	var depth : int = 0
+	for at in range(i - 1, -1, -1):
+		if tokens[at].is_punctuator() and ")]}".contains(tokens[at].get_value()):
+			depth += 1
+		elif tokens[at].is_punctuator() and "([{".contains(tokens[at].get_value()):
+			depth -= 1
+			if depth < 0:
+				return tokens[at].get_value()
+		elif tokens[at].is_keyword("func"):
+			break
+	return ""
 
 
 # The string given alone as the name, as in call_deferred("my_method"), of a call of NAME_ARGUMENTS at the

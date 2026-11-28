@@ -696,9 +696,13 @@ func _obfuscate_script(path : String) -> String:
 	obfuscator.run(_features)
 	if _Settings.current.obfuscation_enabled:
 		var hint : String = _Settings.current.preprocessor_prefix + _PreprocessorHints.OBFUSCATE_STRINGS
-		for found in obfuscator.find_unrenamed_names():
-			push_warning("GDMaim - %s:%d: \"%s\" is a name that gets renamed, but not in this string. Add %s to the line to have the string renamed as well." % [path, found[0] + 1, found[1], hint])
 		var lock : String = _Settings.current.preprocessor_prefix + _PreprocessorHints.LOCK_SYMBOLS
+		for found in obfuscator.find_unrenamed_names():
+			if found[2]:
+				# A hint on the line would rename the keys of the dictionary as well
+				push_warning("GDMaim - %s:%d: \"%s\" is a name that gets renamed, but not in this string, which is given as the %s of a dictionary. Add %s where it is declared to keep its name." % [path, found[0] + 1, found[1], found[2], lock])
+			else:
+				push_warning("GDMaim - %s:%d: \"%s\" is a name that gets renamed, but not in this string. Add %s to the line to have the string renamed as well." % [path, found[0] + 1, found[1], hint])
 		for found in obfuscator.find_names_lost_by_pattern():
 			var names : PackedStringArray = found[4]
 			var more : String = " and %d more" % (names.size() - 1) if names.size() > 1 else ""
