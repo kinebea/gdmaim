@@ -17,7 +17,8 @@ const NAME_ARGUMENTS : Dictionary = {
 	"connect": 0, "disconnect": 0, "is_connected": 0, "emit_signal": 0, "has_signal": 0,
 	"get": 0, "set": 0, "set_deferred": 0, "tween_property": 1, "Callable": 1, "Signal": 1,
 }
-# The ones a Dictionary has as well, which only count for the script itself: get("name") or self.get("name")
+# The ones a Dictionary has as well, which only count for the script itself: get("name") or self.get("name"),
+# or for something else given a StringName: other.get(&"name")
 const NAME_ARGUMENTS_OF_SELF : PackedStringArray = ["get", "set"]
 # The ones a Signal has as well, which take what to connect to and not a name
 const SIGNAL_METHODS : PackedStringArray = ["connect", "disconnect", "is_connected"]
@@ -640,8 +641,7 @@ func _find_name_argument(tokens : Array[_Token], i : int) -> int:
 	var token : _Token = tokens[i]
 	if !token.is_symbol() or !NAME_ARGUMENTS.has(token.get_value()) or i + 1 >= tokens.size() or !tokens[i + 1].is_punctuator("("):
 		return -1
-	if NAME_ARGUMENTS_OF_SELF.has(token.get_value()) and i >= 2 and tokens[i - 1].is_punctuator(".") and !tokens[i - 2].is_literal("self"):
-		return -1
+	var of_other : bool = NAME_ARGUMENTS_OF_SELF.has(token.get_value()) and i >= 2 and tokens[i - 1].is_punctuator(".") and !tokens[i - 2].is_literal("self")
 
 	var argument : int = 0
 	var depth : int = 0
@@ -657,6 +657,9 @@ func _find_name_argument(tokens : Array[_Token], i : int) -> int:
 			argument += 1
 		at += 1
 	if depth < 0 or at >= tokens.size() or tokens[at].is_punctuator(")"):
+		return -1
+	# Something else may be a Dictionary, whose keys are no names, unless the name is a StringName
+	if of_other and !(tokens[at].get_value() == "&" and !tokens[at].is_string_literal()):
 		return -1
 	return at
 

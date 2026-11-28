@@ -268,7 +268,7 @@ var __pQFC : int
 set("__pQFC", 1) ##OBFUSCATE_STRINGS
 ```
 
-When it exports, GDMaim warns about a string that names something which gets renamed, where the string is given as a name to `call()`, `call_deferred()`, `callv()`, `has_method()`, `connect()`, `disconnect()`, `is_connected()`, `emit_signal()`, `has_signal()`, `set_deferred()`, `rpc()`, `rpc_id()`, `tween_property()`, `Callable()` or `Signal()`, or to `get()` and `set()` of the script itself. The warning names the script and the line:
+When it exports, GDMaim warns about a string that names something which gets renamed, where the string is given as a name to `call()`, `call_deferred()`, `callv()`, `has_method()`, `connect()`, `disconnect()`, `is_connected()`, `emit_signal()`, `has_signal()`, `set_deferred()`, `rpc()`, `rpc_id()`, `tween_property()`, `Callable()` or `Signal()`, or to `get()` and `set()` of the script itself, or of something else when the string is a StringName, as in `node.get(&"speed")`, since it is then no key of a Dictionary. The warning names the script and the line:
 
 ```
 GDMaim - res://player.gd:12: "on_hit" is a name that gets renamed, but not in this string. Add ##OBFUSCATE_STRINGS to the line to have the string renamed as well.

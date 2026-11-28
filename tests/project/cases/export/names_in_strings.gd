@@ -32,5 +32,9 @@ func ns_not_run() -> void:
 	# Warned about as a name that may be built from strings, which the rest of the function is checked for
 	call_deferred("ns_" + "method")
 
+func ns_not_run_either() -> void:
+	# Warned about: a StringName given to get() or set() of something else, which is not the key of a dictionary
+	get_parent().set(&"ns_property", 2)
+
 func run_case() -> String:
 	return "ok"
