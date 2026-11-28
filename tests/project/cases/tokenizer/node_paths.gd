@@ -1,7 +1,8 @@
 extends Node
 
 ## A node path ends where it actually ends: a quoted one at its closing quote, whatever is in between,
-## and an unquoted one ahead of the operator that follows it.
+## and an unquoted one ahead of the operator that follows it, but not at the spaces around a /, as in
+## $Foo / Bar, which is a path all the same.
 
 class NpBar:
 	var np_tag : int = 1
@@ -35,6 +36,8 @@ func run_case() -> String:
 	var differs : bool = $NpItems/NpBar.value!=np_expected
 	if !same or !same_path or differs:
 		return "operator after an unquoted path"
+	if $NpItems / NpBar == null or $NpItems /NpBar == null or $NpItems/	NpBar == null:
+		return "spaces around the / of a path"
 	if NpBar.new().np_tag != 1:
 		return "inner class"
 	return "ok"

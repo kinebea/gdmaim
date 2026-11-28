@@ -501,6 +501,18 @@ func _read_node_path() -> void:
 	else:
 		while !_stream.is_eof():
 			var char : String = _stream.peek()
+			if _is_whitespace(char) or char == "/":
+				# Spaces around a / go on with the path, as in $Foo / Bar
+				var ahead : int = 1
+				while _is_whitespace(_stream.peek(ahead)):
+					ahead += 1
+				if _stream.peek(ahead) == "/":
+					ahead += 1
+					while _is_whitespace(_stream.peek(ahead)):
+						ahead += 1
+					for x in ahead - 1:
+						str += _stream.get_next()
+					char = _stream.peek()
 			if char == "\n" or char == '"' or char == "'" or _is_punctuator(char) or _is_whitespace(char):
 				break
 			# An operator other than the / and % of a path ends it, as in %Bar==x
