@@ -47,5 +47,11 @@ func ns_data() -> Array:
 		{"text": "ns_method"},
 	]
 
+func ns_from_a_dictionary(known : Dictionary) -> Variant:
+	# Not warned about: a StringName given to get() or set() of something declared to be a Dictionary
+	var local : Dictionary = known
+	local.set(&"ns_signal", 1)
+	return known.get(&"ns_property", local.get(&"ns_method"))
+
 func run_case() -> String:
 	return "ok"

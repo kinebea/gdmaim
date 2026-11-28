@@ -668,8 +668,11 @@ func _find_name_argument(tokens : Array[_Token], i : int) -> int:
 		at += 1
 	if depth < 0 or at >= tokens.size() or tokens[at].is_punctuator(")"):
 		return -1
-	# Something else may be a Dictionary, whose keys are no names, unless the name is a StringName
+	# Something else may be a Dictionary, whose keys are no names, unless the name is a StringName and it is
+	# not declared to be a Dictionary
 	if of_other and !(tokens[at].get_value() == "&" and !tokens[at].is_string_literal()):
+		return -1
+	if of_other and tokens[i - 2].is_symbol() and tokens[i - 2].symbol and _SymbolTable._is_dictionary_type(tokens[i - 2].symbol.get_root().type):
 		return -1
 	return at
 
