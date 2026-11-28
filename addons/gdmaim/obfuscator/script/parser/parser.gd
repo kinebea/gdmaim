@@ -19,6 +19,7 @@ var _current_indentation : int
 var _bracket_lock : int = 0
 var _statement_break : bool = false
 var _dictionary_keys : Dictionary
+var _returned_by : Dictionary # The function a closing bracket ends the call of, as in read().key, by its token
 var _pattern_bindings : Dictionary
 
 # CUSTOM INTERNALS
@@ -50,11 +51,12 @@ func _find_dictionary_keys() -> void:
 	const SKIPPED : int = _Token._Type.WHITESPACE | _Token._Type.COMMENT | _Token._Type.INDENTATION | _Token._Type.LINE_BREAK | _Token._Type.STATEMENT_BREAK
 
 	_dictionary_keys.clear()
+	_returned_by.clear()
 
 	var brackets : Array[bool] # For every open bracket, whether it is that of a dictionary
+	var calls : PackedStringArray # For every open bracket, the function it calls, or ""
 	var key : _Token = null
-	var prev : _Token = null
-	var prev_prev : _Token = null
+	var prev : Array[_Token] = [null, null, null, null] # The tokens before, the last one first
 	for token : _Token in _tokenizer.get_tokens():
 		# A line break inside brackets comes as the punctuator "\n"
 		if token.type & SKIPPED or token.is_punctuator("\n"):
@@ -67,17 +69,40 @@ func _find_dictionary_keys() -> void:
 		if token.is_punctuator():
 			match token.get_value():
 				"{":
-					var is_enum : bool = prev != null and (prev.is_keyword("enum") or (prev.is_symbol() and prev_prev != null and prev_prev.is_keyword("enum")))
+					var is_enum : bool = prev[0] != null and (prev[0].is_keyword("enum") or (prev[0].is_symbol() and prev[1] != null and prev[1].is_keyword("enum")))
 					brackets.append(!is_enum)
-				"(", "[":
+					calls.append("")
+				"(":
 					brackets.append(false)
+					calls.append(_get_called_function(prev))
+				"[":
+					brackets.append(false)
+					calls.append("")
 				")", "]", "}":
 					brackets.pop_back()
-		elif token.is_symbol() and brackets and brackets.back() and (prev.is_punctuator("{") or prev.is_punctuator(",")):
+					if calls and calls[calls.size() - 1] and token.is_punctuator(")"):
+						_returned_by[token.idx] = calls[calls.size() - 1]
+					if calls:
+						calls.remove_at(calls.size() - 1)
+		elif token.is_symbol() and brackets and brackets.back() and (prev[0].is_punctuator("{") or prev[0].is_punctuator(",")):
 			key = token
 
-		prev_prev = prev
-		prev = token
+		prev.push_front(token)
+		prev.pop_back()
+
+
+# The function called by an opening bracket after the given tokens, the last one first, as "read" for
+# read( or self.read(, or "object.read" for object.read(, or "" for none
+static func _get_called_function(prev : Array[_Token]) -> String:
+	if !prev[0] or !prev[0].is_symbol():
+		return ""
+	if !prev[1] or !prev[1].is_punctuator("."):
+		return prev[0].get_value()
+	if prev[2] and prev[2].get_value() == "self" and !(prev[3] and prev[3].is_punctuator(".")):
+		return prev[0].get_value()
+	if prev[2] and prev[2].is_symbol() and !(prev[3] and prev[3].is_punctuator(".")):
+		return prev[2].get_value() + "." + prev[0].get_value()
+	return ""
 
 
 # Whether a declaration with this parent is a member of a class, and not local to a function
@@ -297,9 +322,11 @@ func _parse_symbol_path(ast_node : _AST._ASTNode) -> _SymbolTable._SymbolPath:
 	var path : _SymbolTable._SymbolPath = _symbol_table.create_symbol_path(ast_node)
 	path.maybe_local = !_tokenizer.peek(0) or !_tokenizer.peek(0).is_punctuator(".")
 	path.of_self = !path.maybe_local and _tokenizer.peek(-1) != null and _tokenizer.peek(-1).get_value() == "self"
+	if !path.maybe_local and _tokenizer.peek(-1) != null and _tokenizer.peek(-1).is_punctuator(")"):
+		path.returned_by = _returned_by.get(_tokenizer.peek(-1).idx, "")
 	path.set_log(_Logger.current_log)
 	path.line = _tokenizer.peek().line
-	
+
 	while !_tokenizer.is_eof():
 		var token : _Token = _tokenizer.peek()
 		if token.is_punctuator():

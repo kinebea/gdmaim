@@ -144,6 +144,11 @@ func resolve_symbol_paths() -> void:
 		
 		var cur : _Symbol
 		var maybe_local : bool = symbol_path.maybe_local
+		# Read from a dictionary a function returns, whose keys are no members
+		if symbol_path.returned_by and _is_dictionary_type(_get_type_of_value(RETURNED_BY + symbol_path.returned_by, symbol_path)):
+			_Logger.swap(symbol_path.get_log())
+			_Logger.write(log + " KEYS OF WHAT " + symbol_path.returned_by + "() RETURNS")
+			continue
 		for symbol in symbol_path.symbols:
 			log += " [" + symbol.get_name() + "="
 			if cur:
@@ -191,20 +196,33 @@ func _class_of(symbol : _Symbol) -> _Symbol:
 # to return one. That function is looked for from where the symbol is used, or among the static
 # functions of the class or the autoload it is called on
 func _is_dictionary(symbol : _Symbol, symbol_path : _SymbolPath) -> bool:
-	var type : String = symbol.type
-	var of_value : bool = type.begins_with(VALUE_OF)
-	if type.begins_with(RETURNED_BY) or of_value:
-		var name : String = type.trim_prefix(VALUE_OF if of_value else RETURNED_BY)
-		var source : _Symbol = null
-		if name.contains("."):
-			# A static member of a named class, or a member of an autoload, which it has among its children
-			var owner : _Symbol = find_global_symbol(name.get_slice(".", 0))
-			source = owner.children.get(name.get_slice(".", 1)) if owner else null
-		elif symbol_path.get_ast():
-			source = _search_symbol(symbol_path.get_ast(), name, !of_value)
-		# Only a type that is written out counts, so a chain of them comes to an end
-		type = source.type if source else ""
+	return _is_dictionary_type(_get_type_of_value(symbol.type, symbol_path))
+
+
+static func _is_dictionary_type(type : String) -> bool:
 	return type == "Dictionary" or type.begins_with("Dictionary.")
+
+
+# The type written out where what has the given type comes from: the function a value is returned by, or
+# the variable or the constant it is the value of. The type itself if it is written out
+func _get_type_of_value(type : String, symbol_path : _SymbolPath) -> String:
+	var of_value : bool = type.begins_with(VALUE_OF)
+	if !type.begins_with(RETURNED_BY) and !of_value:
+		return type
+	var name : String = type.trim_prefix(VALUE_OF if of_value else RETURNED_BY)
+	var source : _Symbol = null
+	if name.contains("."):
+		# A static member of a named class, or a member of an autoload, which it has among its children
+		var owner : _Symbol = find_global_symbol(name.get_slice(".", 0))
+		source = owner.children.get(name.get_slice(".", 1)) if owner else null
+		# Else a method of an object, known by its name, when each declaration of that name is written
+		# with the same type
+		if !source and !of_value:
+			return _global_types.get(name.get_slice(".", 1), "")
+	elif symbol_path.get_ast():
+		source = _search_symbol(symbol_path.get_ast(), name, !of_value)
+	# Only a type that is written out counts, so a chain of them comes to an end
+	return source.type if source else ""
 
 
 func obfuscate_symbols() -> void:
@@ -430,6 +448,7 @@ class _SymbolPath:
 	var is_call : bool = false
 	var maybe_local : bool = true
 	var of_self : bool = false # Whether it comes after "self.", which makes it a member of the class
+	var returned_by : String # The function it is read from what it returns, as in read().key or object.read().key
 	var log : WeakRef
 	var line : int
 	

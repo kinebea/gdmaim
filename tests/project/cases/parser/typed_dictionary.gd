@@ -3,7 +3,9 @@ extends RefCounted
 ## `Dictionary[K, V]` is a dictionary like `Dictionary`: keys read through a dot are not renamed.
 ## So is a variable that `:=` gives what a function returns, which is declared to be a Dictionary,
 ## or what a variable or a constant holds which is one. A member of a named class is one as well,
-## reached through anything declared to be of that class.
+## reached through anything declared to be of that class. So is what such a function returns when
+## it is read straight away, and what a method returns which every method of that name is declared
+## to return as a Dictionary.
 
 var td_health : int = 1
 var td_plain : Dictionary = { "td_health": 5 }
@@ -74,6 +76,12 @@ func run_case() -> String:
 		return "a variable given what a function of an autoload returns: %s" % settings
 	if TdDerived.new().td_derived_read() != 100 or TdFurther.new().td_further_read() != 200:
 		return "a dictionary that an inner class has from the inner class it extends"
+	# What a function returns, read without a variable, and what a method of an object returns
+	if td_read().td_health != 20 or self.td_read().td_health != 20 or CnBase.td_make().td_health != 70:
+		return "what a function returns, read through a dot"
+	var info := td_holder.td_info()
+	if td_holder.td_info().td_health != 140 or info.td_health != 140:
+		return "what a method of an object returns: %s" % info
 	# Not a dictionary, whose member is renamed along with the one it is
 	var object := td_object()
 	if object.td_health != 40:
