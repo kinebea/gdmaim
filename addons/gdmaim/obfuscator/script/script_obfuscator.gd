@@ -21,6 +21,8 @@ const NAME_ARGUMENTS : Dictionary = {
 const NAME_ARGUMENTS_OF_SELF : PackedStringArray = ["get", "set"]
 # The ones a Signal has as well, which take what to connect to and not a name
 const SIGNAL_METHODS : PackedStringArray = ["connect", "disconnect", "is_connected"]
+# The tokens that are not code
+const NOT_CODE : int = _Token._Type.INDENTATION | _Token._Type.WHITESPACE | _Token._Type.COMMENT | _Token._Type.LINE_BREAK | _Token._Type.STATEMENT_BREAK
 # The functions which print what they are given, whose strings are not names
 const PRINT_FUNCTIONS : PackedStringArray = [
 	"print", "prints", "printt", "printerr", "printraw", "print_rich", "print_verbose", "print_debug",
@@ -557,9 +559,16 @@ func find_names_given_by_variable() -> Array:
 	var given : String # A method of NAME_ARGUMENTS given a name not written out in the function
 	var strings : Array # The strings of that function, as [index of the token, how it is put together]
 	var written : Dictionary # The strings given alone where a name is expected, which find_unrenamed_names() has
+	var statements : Dictionary = _get_statement_indentations()
+	var indentation : int = -1 # Of the line the function the tokens are in begins on, -1 outside a function
+	var line_indentation : int = 0 # Of the line the last statement begins on
+	var depth : int = 0 # Of brackets, in the function
 	for i in tokens.size() + 1:
-		# A function, and not a lambda, begins, or the script ends
-		if i == tokens.size() or (tokens[i].is_keyword("func") and i + 1 < tokens.size() and tokens[i + 1].is_symbol()):
+		var begins : bool = i < tokens.size() and tokens[i].is_keyword("func") and i + 1 < tokens.size() and tokens[i + 1].is_symbol()
+		if statements.has(i):
+			line_indentation = statements[i]
+		# A function, and not a lambda, begins or ends, or the script ends
+		if i == tokens.size() or begins or (indentation >= 0 and depth == 0 and statements.has(i) and line_indentation <= indentation):
 			for string in (strings if given else []):
 				var token : _Token = tokens[string[0]]
 				var text : String = token.get_value(false)
@@ -574,9 +583,17 @@ func find_names_given_by_variable() -> Array:
 					found.append([token.source_line, string[1], text, given, lost])
 			given = ""
 			strings = []
+			indentation = line_indentation if begins else -1
+			depth = 0
+			continue
+		if indentation < 0:
 			continue
 
 		var token : _Token = tokens[i]
+		if token.is_punctuator() and "([{".contains(token.get_value()):
+			depth += 1
+		elif token.is_punctuator() and ")]}".contains(token.get_value()):
+			depth -= 1
 		if token.is_string_literal() and !token.get_value(false).is_empty() and !PRINT_FUNCTIONS.has(_get_enclosing_call(tokens, i)):
 			var before : bool = i > 0 and tokens[i - 1].is_operator("+")
 			var after : bool = i + 1 < tokens.size() and tokens[i + 1].is_operator("+")
@@ -662,9 +679,25 @@ func _get_code_tokens() -> Array[_Token]:
 	var tokens : Array[_Token] = []
 	for line in tokenizer.get_output_lines():
 		for token in line.tokens:
-			if !token.is_of_type(_Token._Type.INDENTATION | _Token._Type.WHITESPACE | _Token._Type.COMMENT | _Token._Type.LINE_BREAK | _Token._Type.STATEMENT_BREAK):
+			if !token.is_of_type(NOT_CODE):
 				tokens.append(token)
 	return tokens
+
+
+# The indentation of each line a statement begins on, by the index in _get_code_tokens() of its first token
+func _get_statement_indentations() -> Dictionary:
+	var statements : Dictionary = {}
+	var count : int = 0
+	for line in tokenizer.get_output_lines():
+		var first : bool = line.has_statement()
+		for token in line.tokens:
+			if token.is_of_type(NOT_CODE):
+				continue
+			if first:
+				statements[count] = line.get_indentation()
+				first = false
+			count += 1
+	return statements
 
 
 func _func_feature_filter(token : _Token, line : _Tokenizer._Line, feature : String, features : PackedStringArray) -> void:

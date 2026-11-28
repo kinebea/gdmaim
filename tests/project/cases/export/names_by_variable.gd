@@ -31,5 +31,18 @@ func nv_not_run_at_all(slot : String) -> int:
 func nv_elsewhere(slot : String) -> String:
 	return "nv_slot_" + slot + str(["nv_speed"])
 
+# Not warned about: what is outside a function, like a property and its setter, which does not call
+# set(), and a property that comes after a function which gives a name
+var nv_setter_label : String = "nv_speed"
+var nv_with_setter : int = 0:
+	set(value):
+		nv_with_setter = value
+		nv_setter_label = "nv_slot_head"
+
+func nv_gives_a_name(property : String) -> Variant:
+	return get(property)
+
+var nv_after_a_function : String = "nv_speed"
+
 func run_case() -> String:
 	return "ok"
