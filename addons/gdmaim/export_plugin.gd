@@ -373,7 +373,11 @@ func _verify_scripts() -> void:
 	
 	var checker : String = ProjectSettings.globalize_path(_get_addon_path() + "util/check_pack.gd")
 	var output : Array = []
-	OS.execute(OS.get_executable_path(), ["--headless", "--main-pack", pack, "--script", checker], output, true)
+	# Run in an empty folder: Godot finds what is not in the pack in the folder it runs in, which would have
+	# the scripts of the project that are not exported checked as well, as they are before they are renamed
+	var empty : String = OS.get_user_data_dir().path_join("gdmaim_check")
+	DirAccess.make_dir_recursive_absolute(empty)
+	OS.execute(OS.get_executable_path(), ["--headless", "--path", empty, "--main-pack", pack, "--script", checker], output, true)
 	var lines : PackedStringArray = "\n".join(output).replace("\r", "").split("\n")
 	
 	var source_names : Dictionary
