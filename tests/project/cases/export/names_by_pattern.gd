@@ -28,5 +28,32 @@ func np_not_run() -> int:
 func np_elsewhere(text : String) -> bool:
 	return text.begins_with("np_read_")
 
+# A function that looks for the name it is given among the names of members
+static func np_find(script : Script, method_name : String) -> Dictionary:
+	for method in script.get_script_method_list():
+		if method.name == method_name or method_name == method["name"]:
+			return method
+	return {}
+
+func np_compare(node : Node, wanted : String) -> bool:
+	return node.name == wanted
+
+func np_look_up() -> bool:
+	# Warned about: a name that gets renamed given to it
+	var found : Dictionary = np_find(get_script(), "np_read_first")
+	# Not warned about: a name that keeps its name or that nothing has, or one given to a function that
+	# does not read the names of members
+	return found.is_empty() and np_find(get_script(), "np_locked_first").is_empty() and np_find(get_script(), "np_unknown").is_empty() and np_compare(self, "np_read_first")
+
+# What the warning asks for, which has the names it is given renamed as well
+##OBFUSCATE_STRING_PARAMETERS method_name
+static func np_find_hinted(script : Script, method_name : String) -> bool:
+	for method in script.get_script_method_list():
+		if method.name == method_name:
+			return true
+	return false
+
 func run_case() -> String:
+	if !np_find_hinted(get_script(), "np_read_first"):
+		return "a name given to a parameter with a hint"
 	return "ok"

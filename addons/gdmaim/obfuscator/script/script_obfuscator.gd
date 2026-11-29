@@ -555,6 +555,137 @@ func find_names_lost_by_pattern() -> Array:
 	return found
 
 
+## Takes note of the parameters of the functions that look for the name they are given among the names of
+## members, as in "if method.name == method_name" after get_script_method_list(), for
+## find_names_given_to_name_parameters(). Takes the output of parse(), before any script is run()
+func collect_name_parameters() -> void:
+	var tokens : Array[_Token] = _get_code_tokens()
+	for function in _get_functions(tokens):
+		var name : _Token = tokens[function[0] + 1]
+		if !name.symbol or function[0] + 2 >= function[1] or !tokens[function[0] + 2].is_punctuator("("):
+			continue
+		# The parameters, by name, and where the body begins
+		var parameters : Dictionary = {}
+		var depth : int = 0
+		var body : int = function[1]
+		for at in range(function[0] + 2, function[1]):
+			if tokens[at].is_punctuator() and "([{".contains(tokens[at].get_value()):
+				depth += 1
+			elif tokens[at].is_punctuator() and ")]}".contains(tokens[at].get_value()):
+				depth -= 1
+				if depth == 0:
+					body = at + 1
+					break
+			elif depth == 1 and tokens[at].is_symbol() and (tokens[at - 1].is_punctuator("(") or tokens[at - 1].is_punctuator(",")):
+				parameters[tokens[at].get_value()] = parameters.size()
+		var list : String = ""
+		for at in range(body, function[1] - 1):
+			if NAME_LISTS.has(tokens[at].get_value()) and tokens[at].is_symbol() and tokens[at + 1].is_punctuator("("):
+				list = tokens[at].get_value()
+				break
+		if !list or parameters.is_empty():
+			continue
+		for at in range(body + 1, function[1] - 1):
+			if !tokens[at].is_operator("==") and !tokens[at].is_operator("!="):
+				continue
+			var parameter : String = ""
+			if _is_parameter(tokens, at - 1, parameters) and _reads_name_after(tokens, at + 1):
+				parameter = tokens[at - 1].get_value()
+			elif _is_parameter(tokens, at + 1, parameters) and _reads_name_before(tokens, at - 1):
+				parameter = tokens[at + 1].get_value()
+			if parameter:
+				_symbol_table.add_name_parameter(name.symbol, parameters[parameter], parameter, list)
+
+
+## The strings given to a function that collect_name_parameters() found to look for the name it is given
+## among the names of members, where the string is a name that gets renamed. Each one as [line of source,
+## name, the function, its parameter, the function the names are read from]. Takes the output of run()
+func find_names_given_to_name_parameters() -> Array:
+	var tokens : Array[_Token] = _get_code_tokens()
+	var found : Array = []
+	for i in tokens.size() - 1:
+		var token : _Token = tokens[i]
+		if !token.is_symbol() or !token.symbol or !tokens[i + 1].is_punctuator("(") or (i > 0 and tokens[i - 1].is_keyword("func")):
+			continue
+		var parameters : Dictionary = _symbol_table.get_name_parameters(token.symbol)
+		if parameters.is_empty():
+			continue
+		var argument : int = 0
+		var depth : int = 0
+		for at in range(i + 2, tokens.size()):
+			if tokens[at].is_punctuator() and "([{".contains(tokens[at].get_value()):
+				depth += 1
+			elif tokens[at].is_punctuator() and ")]}".contains(tokens[at].get_value()):
+				depth -= 1
+				if depth < 0:
+					break
+			elif depth == 0 and tokens[at].is_punctuator(","):
+				argument += 1
+			elif depth == 0 and parameters.has(argument) and (tokens[at - 1].is_punctuator("(") or tokens[at - 1].is_punctuator(",")):
+				var string : int = at + 1 if tokens[at].get_value() in ["&", "^"] and !tokens[at].is_string_literal() else at
+				if string + 1 >= tokens.size() or !tokens[string].is_string_literal() or !(tokens[string + 1].is_punctuator(",") or tokens[string + 1].is_punctuator(")")):
+					continue
+				var text : String = tokens[string].get_value(false)
+				var symbol : _SymbolTable._Symbol = _symbol_table.find_global_symbol(text)
+				if symbol and symbol.get_name() != text:
+					found.append([tokens[string].source_line, text, token.symbol.get_root().get_source_name()] + parameters[argument])
+	return found
+
+
+# Whether the token is a parameter of the function, alone and not a member of it
+func _is_parameter(tokens : Array[_Token], at : int, parameters : Dictionary) -> bool:
+	if at <= 0 or at + 1 >= tokens.size() or !tokens[at].is_symbol() or !parameters.has(tokens[at].get_value()):
+		return false
+	return !tokens[at - 1].is_punctuator(".") and !(tokens[at + 1].is_punctuator(".") or tokens[at + 1].is_punctuator("(") or tokens[at + 1].is_punctuator("["))
+
+
+# Whether what comes from the token on reads a name, as in method.name or method["name"], and ends there
+func _reads_name_after(tokens : Array[_Token], at : int) -> bool:
+	if at + 3 >= tokens.size() or !tokens[at].is_symbol():
+		return false
+	var end : int = -1
+	if tokens[at + 1].is_punctuator(".") and tokens[at + 2].is_symbol("name"):
+		end = at + 3
+	elif at + 4 < tokens.size() and tokens[at + 1].is_punctuator("[") and tokens[at + 2].is_string_literal() and tokens[at + 2].get_value(false) == "name" and tokens[at + 3].is_punctuator("]"):
+		end = at + 4
+	return end >= 0 and !(tokens[end].is_punctuator(".") or tokens[end].is_punctuator("(") or tokens[end].is_punctuator("["))
+
+
+# Whether what comes up to the token reads a name, as in method.name or method["name"]
+func _reads_name_before(tokens : Array[_Token], at : int) -> bool:
+	if at >= 2 and tokens[at].is_symbol("name") and tokens[at - 1].is_punctuator(".") and tokens[at - 2].is_symbol():
+		return true
+	return at >= 3 and tokens[at].is_punctuator("]") and tokens[at - 1].is_string_literal() and tokens[at - 1].get_value(false) == "name" and tokens[at - 2].is_punctuator("[") and tokens[at - 3].is_symbol()
+
+
+# The functions, and not the lambdas, of the tokens, each as [index of its "func", index after its last token]
+func _get_functions(tokens : Array[_Token]) -> Array:
+	var functions : Array = []
+	var statements : Dictionary = _get_statement_indentations()
+	var indentation : int = -1 # Of the line the function the tokens are in begins on, -1 outside a function
+	var line_indentation : int = 0 # Of the line the last statement begins on
+	var depth : int = 0 # Of brackets, in the function
+	for i in tokens.size() + 1:
+		var begins : bool = i < tokens.size() and tokens[i].is_keyword("func") and i + 1 < tokens.size() and tokens[i + 1].is_symbol()
+		if statements.has(i):
+			line_indentation = statements[i]
+		if i == tokens.size() or begins or (indentation >= 0 and depth == 0 and statements.has(i) and line_indentation <= indentation):
+			if indentation >= 0:
+				functions.back().append(i)
+			indentation = line_indentation if begins else -1
+			depth = 0
+			if begins:
+				functions.append([i])
+			continue
+		if indentation < 0:
+			continue
+		if tokens[i].is_punctuator() and "([{".contains(tokens[i].get_value()):
+			depth += 1
+		elif tokens[i].is_punctuator() and ")]}".contains(tokens[i].get_value()):
+			depth -= 1
+	return functions
+
+
 # A function which gives a name that is not written out where a name is expected, as in get(property),
 # does not find what gets renamed by the strings it may build that name from: a string that is a name,
 # as in ["speed"], or one that a name begins or ends with, as in "slot_" + kind. Each string of such a

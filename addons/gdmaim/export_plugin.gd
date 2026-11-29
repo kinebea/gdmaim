@@ -221,7 +221,10 @@ func _export_begin(features : PackedStringArray, is_debug : bool, path : String,
 				
 				
 	_symbols.resolve_symbol_paths()
-	
+	# Before the names change, for the warnings of each script
+	for obfuscator : _ScriptObfuscator in _src_obfuscators.values():
+		obfuscator.collect_name_parameters()
+
 	#if settings.obfuscation_enabled: #settings.obfuscation_enabled # Discrepancy with the objective of this variable in the setting.
 		# JUMP 127
 	if settings.obfuscation_enabled:
@@ -707,6 +710,9 @@ func _obfuscate_script(path : String) -> String:
 				push_warning("GDMaim - %s:%d: \"%s\" is a name that gets renamed, but not in this string, which is given as the %s of a dictionary. Add %s where it is declared to keep its name." % [path, found[0] + 1, found[1], found[2], lock])
 			else:
 				push_warning("GDMaim - %s:%d: \"%s\" is a name that gets renamed, but not in this string. Add %s to the line to have the string renamed as well." % [path, found[0] + 1, found[1], hint])
+		for found in obfuscator.find_names_given_to_name_parameters():
+			var parameters : String = _Settings.current.preprocessor_prefix + _PreprocessorHints.OBFUSCATE_STRING_PARAMETERS + " " + found[3]
+			push_warning("GDMaim - %s:%d: \"%s\" is a name that gets renamed, but not in this string, which %s() looks for among the names that %s() gives. Add %s ahead of that function to have the string renamed as well." % [path, found[0] + 1, found[1], found[2], found[4], parameters])
 		for found in obfuscator.find_names_lost_by_pattern():
 			var names : PackedStringArray = found[4]
 			var more : String = " and %d more" % (names.size() - 1) if names.size() > 1 else ""

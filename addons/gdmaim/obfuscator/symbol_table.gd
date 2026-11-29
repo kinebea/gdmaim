@@ -26,6 +26,9 @@ var _custom_seed : int = 0
 var _class_names : Dictionary
 var _used_ids : Dictionary
 var _global_types : Dictionary # The type each declaration of a member name is written with, or "" where they differ
+# The parameters of the functions that look for the name they are given among the names of members, by the
+# function: { index of the parameter: [its name, the function the names are read from] }
+var _name_parameters : Dictionary
 
 # Words a generated name must not be, on top of the names that are locked
 const RESERVED : PackedStringArray = ["if", "elif", "else", "for", "while", "match", "when", "break", "continue", "pass", "return", "class", "class_name", "extends", "is", "in", "as", "self", "super", "signal", "func", "static", "const", "enum", "var", "breakpoint", "preload", "await", "yield", "assert", "void", "and", "or", "not", "namespace", "trait", "true", "false", "null", "PI", "TAU", "INF", "NAN"]
@@ -118,6 +121,16 @@ func find_names_lost_by(method : String, argument : String) -> PackedStringArray
 			lost.append(name)
 	lost.sort()
 	return lost
+
+
+func add_name_parameter(function : _Symbol, index : int, parameter : String, list : String) -> void:
+	if !_name_parameters.has(function.get_root()):
+		_name_parameters[function.get_root()] = {}
+	_name_parameters[function.get_root()][index] = [parameter, list]
+
+
+func get_name_parameters(function : _Symbol) -> Dictionary:
+	return _name_parameters.get(function.get_root(), {})
 
 
 static func _picks(name : String, method : String, argument : String) -> bool:

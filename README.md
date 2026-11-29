@@ -294,6 +294,12 @@ It also warns about a function that reads the names of members from `get_method_
 GDMaim - res://net/router.gd:9: begins_with("read_") picks among the names that get_script_method_list() gives, which no longer has "read_packet_from_bytes" once renamed. Add ##LOCK_SYMBOLS where they are declared to keep their names.
 ```
 
+Such a function may also look for a name it is given, as in `if method.name == method_name` or `method_name == method["name"]`. GDMaim then warns about each call of the function that gives it a string which is a name that gets renamed, in any script:
+
+```
+GDMaim - res://util/finder.gd:12: "init_entity" is a name that gets renamed, but not in this string, which find_method() looks for among the names that get_script_method_list() gives. Add ##OBFUSCATE_STRING_PARAMETERS method_name ahead of that function to have the string renamed as well.
+```
+
 `##OBFUSCATE_STRING_PARAMETERS arg_name`: Must be at the beginning of a line and before a function declaration. For all specified _string_ parameters, obfuscate the arguments when the function is called.
 
 ```js
