@@ -722,6 +722,7 @@ func _parse_const(parent : _AST._ASTNode) -> _AST._Const:
 	
 	var ast := _AST._Const.new(parent)
 	ast.symbol = _symbol_table.create_symbol(ast, token.get_value(), _parse_var_type(ast))
+	ast.symbol.is_constant = true
 	ast.default = _parse_var_default(ast)
 	ast.getset = _parse_var_getset(ast)
 	

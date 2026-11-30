@@ -32,6 +32,8 @@ var _global_types : Dictionary # The type each declaration of a member name is w
 # The parameters of the functions that look for the name they are given among the names of members, by the
 # function: { index of the parameter: [its name, the function the names are read from] }
 var _name_parameters : Dictionary
+var _typed_members : Dictionary # The names of members that some declaration gives a type
+var _dictionary_keys : Dictionary # The names written as the key of a dictionary, as in { key = 1 } or { "key": 1 }, with where the first is: [path, line]
 
 # Words a generated name must not be, on top of the names that are locked
 const RESERVED : PackedStringArray = ["if", "elif", "else", "for", "while", "match", "when", "break", "continue", "pass", "return", "class", "class_name", "extends", "is", "in", "as", "self", "super", "signal", "func", "static", "const", "enum", "var", "breakpoint", "preload", "await", "yield", "assert", "void", "and", "or", "not", "namespace", "trait", "true", "false", "null", "PI", "TAU", "INF", "NAN"]
@@ -79,6 +81,8 @@ func create_global_symbol(name : String, type : String = "") -> _Symbol:
 		symbol = _Symbol.new(name)
 		_global_symbols[name] = symbol
 	_global_types[name] = type if _global_types.get(name, type) == type else ""
+	if type and type != "Variant":
+		_typed_members[name] = true
 	
 	return _Symbol.new_linked(type, symbol)
 
@@ -179,6 +183,9 @@ func resolve_symbol_paths() -> void:
 			continue
 		for symbol in symbol_path.symbols:
 			log += " [" + symbol.get_name() + "="
+			# What it is read from, when it is read from something, as in base.symbol or read().symbol
+			var base : _Symbol = cur
+			var of_base : bool = symbol != symbol_path.symbols[0] or (!symbol_path.maybe_local and !symbol_path.of_self)
 			if cur:
 				var child : _Symbol = cur.children.get(symbol.get_name())
 				log += "CHILD" if child else ""
@@ -196,6 +203,9 @@ func resolve_symbol_paths() -> void:
 			if !cur:
 				cur = find_global_symbol(symbol.get_name())
 				log += "GLOBAL" if cur else ""
+				# Known by its name alone, which a key of a dictionary may have as well
+				if cur and of_base and !(symbol_path.is_call and symbol == symbol_path.symbols.back()) and _is_of_no_known_type(base, symbol_path):
+					symbol.by_name = true
 			if cur:
 				symbol.link(cur)
 				# The keys of a dictionary are strings and no members, also those of a Dictionary[K, V]
@@ -218,6 +228,33 @@ func _class_of(symbol : _Symbol) -> _Symbol:
 	if !type and global and symbol.get_root() == global:
 		type = _global_types.get(symbol.get_name(), "")
 	return find_global_symbol(type) if is_class_name(type) else null
+
+
+# Whether what a member is read from may be anything: nothing that is known, or a variable declared without
+# a type or as a Variant, which is no constant nor a named class
+func _is_of_no_known_type(base : _Symbol, symbol_path : _SymbolPath) -> bool:
+	if !base:
+		return true
+	if base.is_constant or is_class_name(base.get_name()):
+		return false
+	# A member known by its name alone, of the script it extends or of another, when no declaration gives it a type
+	if base == _global_symbols.get(base.get_name()):
+		return !_typed_members.has(base.get_name())
+	# What ClassName.new() makes is of that class
+	if base.type.begins_with(RETURNED_BY) and base.type.ends_with(".new"):
+		return false
+	var type : String = _get_type_of_value(base.type, symbol_path)
+	return type == "" or type == "Variant"
+
+
+func add_dictionary_key(name : String, path : String, line : int) -> void:
+	if !_dictionary_keys.has(name):
+		_dictionary_keys[name] = [path, line]
+
+
+# Where the name is first written as the key of a dictionary, as [path, line], or [] if it is not
+func find_dictionary_key(name : String) -> Array:
+	return _dictionary_keys.get(name, [])
 
 
 # Whether the symbol is of the type Dictionary, or is set to what a function returns that is declared
@@ -429,6 +466,8 @@ class _Symbol extends RefCounted:
 	var string_params : Array
 	var parent : _Symbol
 	var set_to : int # SET_TO_DICTIONARY and SET_TO_OTHER, of a variable
+	var is_constant : bool
+	var by_name : bool # Read from something of no known type, and linked to a member by its name alone
 
 	static func new_linked(type : String, ref : _Symbol) -> _Symbol:
 		var symbol := _Symbol.new(ref.source_name, type)

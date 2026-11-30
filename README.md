@@ -595,6 +595,12 @@ func my_func(param_dict : Dictionary = { "KEY": 0, }, any_value : Variant = null
   object_dict.KEY = 1 # invalid!
 ```
 
+GDMaim warns about such a read when it may well be of a dictionary: what it is read from has no type that is known, the name gets renamed, and some script writes that name as the key of a dictionary, as in `{level = 1}` or `{"level": 1}`. It warns once by name, at the first line that reads it, with how many more lines do. Declaring what it is read from to be of its class, or to be a `Dictionary`, makes the warning go away:
+
+```
+GDMaim - res://ui/slot.gd:21 and 4 more lines: .level is read from something of no known type, so it is renamed like a member, though "level" is the key of a dictionary at res://meta/save.gd:12. If that is a dictionary, declare it to be a Dictionary, read the key with ["level"], or add ##LOCK_SYMBOLS where the member is declared to keep its name.
+```
+
 ###  String identifiers
 
 Some built-in functions use string names as identifiers, which will not work without workarounds.

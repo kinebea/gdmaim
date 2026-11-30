@@ -224,12 +224,14 @@ func _export_begin(features : PackedStringArray, is_debug : bool, path : String,
 	# Before the names change, for the warnings of each script
 	for obfuscator : _ScriptObfuscator in _src_obfuscators.values():
 		obfuscator.collect_name_parameters()
+		obfuscator.collect_dictionary_keys()
 
 	#if settings.obfuscation_enabled: #settings.obfuscation_enabled # Discrepancy with the objective of this variable in the setting.
 		# JUMP 127
 	if settings.obfuscation_enabled:
 		_symbols.obfuscate_symbols()
-	
+		_warn_keys_read_as_members()
+
 	var named_enums : bool = true
 	# A key of an enum turns into a whole number, which such a project does not take where the enum is expected
 	if settings.obfuscation_enabled and settings.inline_enums and ProjectSettings.get_setting("debug/gdscript/warnings/enable", true) and int(ProjectSettings.get_setting("debug/gdscript/warnings/int_as_enum_without_cast", 1)) == 2:
@@ -692,6 +694,23 @@ func _parse_script(path : String) -> void:
 	_Logger.write("\nAbstract Syntax Tree\n" + obfuscator._ast.print_tree(-1))
 	
 	_Logger.write("\n---------- " + " Resolving symbols " + path + " ----------\n")
+
+
+# A member read with a dot from something of no known type is renamed, which breaks the read when that is a
+# dictionary. Warned about once by name, when some script writes the name as the key of a dictionary
+func _warn_keys_read_as_members() -> void:
+	var reads : Dictionary # By name: [how many lines read it, the first path, its line]
+	for obfuscator : _ScriptObfuscator in _src_obfuscators.values():
+		for found in obfuscator.find_keys_read_as_members():
+			if !reads.has(found[1]):
+				reads[found[1]] = [0, obfuscator.path, found[0]]
+			reads[found[1]][0] += 1
+	var lock : String = _Settings.current.preprocessor_prefix + _PreprocessorHints.LOCK_SYMBOLS
+	for name : String in reads:
+		var read : Array = reads[name]
+		var key : Array = _symbols.find_dictionary_key(name)
+		var more : String = " and %d more lines" % (read[0] - 1) if read[0] > 2 else " and 1 more line" if read[0] == 2 else ""
+		push_warning("GDMaim - %s:%d%s: .%s is read from something of no known type, so it is renamed like a member, though \"%s\" is the key of a dictionary at %s:%d. If that is a dictionary, declare it to be a Dictionary, read the key with [\"%s\"], or add %s where the member is declared to keep its name." % [read[1], read[2] + 1, more, name, name, key[0], key[1] + 1, name, lock])
 
 
 func _obfuscate_script(path : String) -> String:

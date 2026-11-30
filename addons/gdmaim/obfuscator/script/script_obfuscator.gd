@@ -555,6 +555,36 @@ func find_names_lost_by_pattern() -> Array:
 	return found
 
 
+## Takes note of the names written as the key of a dictionary, as in { key = 1 } or { "key": 1 }, for
+## find_keys_read_as_members()
+func collect_dictionary_keys() -> void:
+	var tokens : Array[_Token] = _get_code_tokens()
+	for i in range(1, tokens.size() - 1):
+		var token : _Token = tokens[i]
+		var is_key : bool = (token.is_string_literal() and tokens[i + 1].is_punctuator(":")) or (token.is_symbol() and tokens[i + 1].is_operator("="))
+		if is_key and (tokens[i - 1].is_punctuator("{") or tokens[i - 1].is_punctuator(",")) and _get_enclosing_bracket(tokens, i) == "{":
+			_symbol_table.add_dictionary_key(token.get_value(false), path, token.source_line)
+
+
+# A member that gets renamed, read with a dot from something of no known type, which may be a dictionary
+# instead, when that name is written as the key of a dictionary somewhere, as [line of source, the name]
+func find_keys_read_as_members() -> Array:
+	var tokens : Array[_Token] = _get_code_tokens()
+	var found : Array = []
+	var seen : Dictionary
+	for i in range(1, tokens.size()):
+		var token : _Token = tokens[i]
+		if !token.is_symbol() or !token.symbol or !token.symbol.by_name or !tokens[i - 1].is_punctuator("."):
+			continue
+		var root : _SymbolTable._Symbol = token.symbol.get_root()
+		var name : String = root.get_source_name()
+		if root.get_name() == name or !_symbol_table.find_dictionary_key(name) or seen.has([token.source_line, name]):
+			continue
+		seen[[token.source_line, name]] = true
+		found.append([token.source_line, name])
+	return found
+
+
 ## Takes note of the parameters of the functions that look for the name they are given among the names of
 ## members, as in "if method.name == method_name" after get_script_method_list(), for
 ## find_names_given_to_name_parameters(). Takes the output of parse(), before any script is run()
