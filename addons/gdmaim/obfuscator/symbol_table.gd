@@ -9,6 +9,9 @@ const _AST := preload("script/parser/ast.gd")
 # The type of a variable set to what a function returns, ahead of the name of that function
 const RETURNED_BY : String = "returned by "
 const VALUE_OF : String = "value of "
+# What a variable is set to, where it is declared and where it is assigned in its script
+const SET_TO_DICTIONARY : int = 1
+const SET_TO_OTHER : int = 2
 
 var settings : _Settings
 
@@ -152,6 +155,18 @@ func rename_symbol(symbol : _Symbol, target : String) -> void:
 
 
 func resolve_symbol_paths() -> void:
+	# What each variable is assigned in its script, ahead of where it is read
+	for symbol_path in _symbol_paths:
+		if symbol_path.set_to and symbol_path.symbols.size() == 1:
+			var name : String = symbol_path.symbols[0].get_name()
+			var assigned : _Symbol = null
+			if symbol_path.maybe_local:
+				assigned = _search_symbol(symbol_path.get_ast(), name, false)
+			elif symbol_path.of_self and symbol_path.get_ast():
+				assigned = _search_member(symbol_path.get_ast(), name, false)
+			if assigned:
+				assigned.set_to |= symbol_path.set_to
+
 	for symbol_path in _symbol_paths:
 		var log : String = "Line " + str(symbol_path.line + 1) + " | " + str(symbol_path) + " |"
 		
@@ -209,6 +224,9 @@ func _class_of(symbol : _Symbol) -> _Symbol:
 # to return one. That function is looked for from where the symbol is used, or among the static
 # functions of the class or the autoload it is called on
 func _is_dictionary(symbol : _Symbol, symbol_path : _SymbolPath) -> bool:
+	# Or it is declared without a type, or as a Variant, and its script only sets it to dictionaries
+	if symbol.set_to == SET_TO_DICTIONARY and (symbol.type == "" or symbol.type == "Variant"):
+		return true
 	return _is_dictionary_type(_get_type_of_value(symbol.type, symbol_path))
 
 
@@ -410,7 +428,8 @@ class _Symbol extends RefCounted:
 	var children : Dictionary
 	var string_params : Array
 	var parent : _Symbol
-	
+	var set_to : int # SET_TO_DICTIONARY and SET_TO_OTHER, of a variable
+
 	static func new_linked(type : String, ref : _Symbol) -> _Symbol:
 		var symbol := _Symbol.new(ref.source_name, type)
 		symbol.link(ref)
@@ -462,6 +481,7 @@ class _SymbolPath:
 	var maybe_local : bool = true
 	var of_self : bool = false # Whether it comes after "self.", which makes it a member of the class
 	var returned_by : String # The function it is read from what it returns, as in read().key or object.read().key
+	var set_to : int # SET_TO_DICTIONARY or SET_TO_OTHER, when the path is a variable that is assigned
 	var log : WeakRef
 	var line : int
 	

@@ -357,7 +357,10 @@ func _parse_symbol_path(ast_node : _AST._ASTNode) -> _SymbolTable._SymbolPath:
 		break
 	
 	path.is_call = _tokenizer.peek().is_punctuator("(")
-	
+	# A variable that is assigned, as in "x = {}"
+	if path.symbols.size() == 1 and _tokenizer.peek() and _tokenizer.peek().is_operator("="):
+		path.set_to = _set_to_at(2)
+
 	return path
 
 
@@ -752,7 +755,9 @@ func _parse_var(parent : _AST._ASTNode) -> _AST._Var:
 			_symbol_table.lock_symbol(ast.symbol)
 		return ast
 
+	var set_to : int = _declared_set_to()
 	ast.symbol = _symbol_table.create_symbol(ast, token.get_value(), _parse_var_type(ast))
+	ast.symbol.set_to = set_to
 
 	token.link_symbol(ast.symbol)
 	if _blocked or _line_has_hint(_PreprocessorHints.LOCK_SYMBOLS):
@@ -1001,6 +1006,42 @@ func _parse_var_type(ast : _AST._ASTNode) -> String:
 		return _SymbolTable.VALUE_OF + function
 
 	return ""
+
+
+# What the variable about to be declared is set to there, which counts when it is declared without a type
+# or as a Variant. A getter or a setter makes it something else
+func _declared_set_to() -> int:
+	var at : int = 1
+	if _tokenizer.peek(1) and _tokenizer.peek(1).is_punctuator(":"):
+		if !_tokenizer.peek(2) or !_tokenizer.peek(2).is_symbol("Variant"):
+			return _SymbolTable.SET_TO_OTHER
+		at = 3
+	if _ends_value(_tokenizer.peek(at)):
+		return 0
+	if !_tokenizer.peek(at).is_operator("="):
+		return _SymbolTable.SET_TO_OTHER
+	return _set_to_at(at + 1)
+
+
+# What the value that begins at the offset is: a dictionary literal and nothing else, null, which is
+# neither (0), or something else
+func _set_to_at(offset : int) -> int:
+	var token : _Token = _tokenizer.peek(offset)
+	if !token or token.get_value() == "null" and _ends_value(_tokenizer.peek(offset + 1)):
+		return 0
+	if !token.is_punctuator("{"):
+		return _SymbolTable.SET_TO_OTHER
+	var depth : int = 0
+	while token:
+		if token.is_punctuator("{"):
+			depth += 1
+		elif token.is_punctuator("}"):
+			depth -= 1
+			if depth == 0:
+				break
+		offset += 1
+		token = _tokenizer.peek(offset)
+	return _SymbolTable.SET_TO_DICTIONARY if token and _ends_value(_tokenizer.peek(offset + 1)) else _SymbolTable.SET_TO_OTHER
 
 
 # Whether the token comes after the whole of a value: the end of the line, or a semicolon
