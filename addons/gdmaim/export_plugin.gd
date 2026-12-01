@@ -140,6 +140,8 @@ func _export_begin(features : PackedStringArray, is_debug : bool, path : String,
 		if settings.source_map_inject_name and !_inject_autoload and is_singleton and autoload_path.ends_with(".gd"):
 			_inject_autoload = autoload_path
 		_symbols.lock_symbol_name(autoload)
+		if is_singleton:
+			_symbols.add_autoload(autoload)
 	if settings.source_map_inject_name and !_inject_autoload:
 		push_warning("GDMaim - No valid autoload found! GDMaim will not be able to print the source map filename to the console on the exported build.")
 	

@@ -56,3 +56,6 @@ func nv_from_dictionary(stats : Dictionary, key := "nv_speed") -> Variant:
 
 func nv_from_untyped(other, key := "nv_speed") -> Variant:
 	return other.get(key)
+
+func nv_from_autoload(slot : String) -> Variant:
+	return Boot.get("nv_slot_" + slot)

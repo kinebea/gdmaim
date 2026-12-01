@@ -288,6 +288,8 @@ When one of those functions is given a name that is not written out, as in `get(
 GDMaim - res://ui/slots.gd:24: "_slot_" + ... may build the name that get() in the same function is given, but "_slot_armor" and 6 more no longer begin with "_slot_" once renamed. Add ##LOCK_SYMBOLS where they are declared to keep their names.
 ```
 
+That goes for `get()` and the like of the script itself, of an autoload, as in `Globals.get("scene_" + kind)`, and of something declared to be of a class, as in `holder : Node`. Something else may be a Dictionary, whose `get()` takes a key, so a call on it is warned about only when the name is a StringName, as in `&"speed"`.
+
 It also warns about a function that reads the names of members from `get_method_list()`, `get_script_method_list()`, `get_property_list()`, `get_script_property_list()`, `get_signal_list()`, `get_script_signal_list()` or `get_script_constant_map()`, and picks some by a part of their name with `begins_with()`, `ends_with()`, `contains()`, `containsn()`, `match()` or `matchn()`, when that part is in a name that gets renamed. The warning goes away once those names are locked:
 
 ```

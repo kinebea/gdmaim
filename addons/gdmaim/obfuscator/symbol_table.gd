@@ -34,6 +34,7 @@ var _global_types : Dictionary # The type each declaration of a member name is w
 var _name_parameters : Dictionary
 var _typed_members : Dictionary # The names of members that some declaration gives a type
 var _dictionary_keys : Dictionary # The names written as the key of a dictionary, as in { key = 1 } or { "key": 1 }, with where the first is: [path, line]
+var _autoloads : Dictionary # The names of the autoloads
 
 # Words a generated name must not be, on top of the names that are locked
 const RESERVED : PackedStringArray = ["if", "elif", "else", "for", "while", "match", "when", "break", "continue", "pass", "return", "class", "class_name", "extends", "is", "in", "as", "self", "super", "signal", "func", "static", "const", "enum", "var", "breakpoint", "preload", "await", "yield", "assert", "void", "and", "or", "not", "namespace", "trait", "true", "false", "null", "PI", "TAU", "INF", "NAN"]
@@ -109,6 +110,16 @@ func add_class_name(name : String) -> void:
 
 func is_class_name(name : String) -> bool:
 	return _class_names.has(name)
+
+
+func add_autoload(name : String) -> void:
+	_autoloads[name] = true
+
+
+# Whether the symbol is the name of an autoload, which is a node
+func is_autoload(symbol : _Symbol) -> bool:
+	var root : _Symbol = symbol.get_root()
+	return _autoloads.has(root.get_source_name()) and root == _global_symbols.get(root.get_source_name())
 
 
 func find_global_symbol(symbol : String) -> _Symbol:

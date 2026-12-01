@@ -838,11 +838,13 @@ func _find_name_argument(tokens : Array[_Token], i : int) -> int:
 	return at
 
 
-# Whether the token is a symbol declared to be of a class, of a script or of the engine, whose get() and
-# the like take names, and not of a Dictionary or another built-in type
+# Whether the token is a symbol declared to be of a class, of a script or of the engine, or an autoload,
+# whose get() and the like take names, and not of a Dictionary or another built-in type
 func _is_of_class(token : _Token) -> bool:
 	if !token.is_symbol() or !token.symbol:
 		return false
+	if _symbol_table.is_autoload(token.symbol):
+		return true
 	var type : String = token.symbol.get_root().type
 	return ClassDB.class_exists(type) or _symbol_table.is_class_name(type)
 
