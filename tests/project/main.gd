@@ -32,6 +32,7 @@ func _ready() -> void:
 		"parser/typed_dictionary",
 		"parser/engine_dictionaries",
 		"parser/keyword_keys",
+		"parser/member_dictionaries",
 		"parser/enums",
 		"parser/autoload_locals",
 		"parser/match_patterns",

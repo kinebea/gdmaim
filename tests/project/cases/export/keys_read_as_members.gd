@@ -38,3 +38,9 @@ func run_case() -> String:
 	if !made[0].has("km_level") or !made[1].has("km_power"):
 		return "keys: " + str(made)
 	return "ok"
+
+const KM_CATALOG := preload("res://cases/export/keys_catalog.json")
+var km_slots : int = 6
+
+func km_not_run_either() -> int:
+	return KM_CATALOG.data.km_slots.size()

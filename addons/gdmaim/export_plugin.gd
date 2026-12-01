@@ -229,6 +229,7 @@ func _export_begin(features : PackedStringArray, is_debug : bool, path : String,
 	for obfuscator : _ScriptObfuscator in _src_obfuscators.values():
 		obfuscator.collect_name_parameters()
 		obfuscator.collect_dictionary_keys()
+	_collect_json_keys()
 
 	#if settings.obfuscation_enabled: #settings.obfuscation_enabled # Discrepancy with the objective of this variable in the setting.
 		# JUMP 127
@@ -702,6 +703,35 @@ func _parse_script(path : String) -> void:
 
 # A member read with a dot from something of no known type is renamed, which breaks the read when that is a
 # dictionary. Warned about once by name, when some script writes the name as the key of a dictionary
+# Takes note of the keys of the dictionaries in the JSON files of the project, which a script may read with
+# a dot, as in catalog.data.key, after those written in the scripts
+func _collect_json_keys() -> void:
+	const MAX_SIZE : int = 1 << 20
+	for path : String in _get_files("res://", ".json"):
+		var file : FileAccess = FileAccess.open(path, FileAccess.READ)
+		if !file or file.get_length() > MAX_SIZE:
+			continue
+		var text : String = file.get_as_text()
+		var json : JSON = JSON.new()
+		if json.parse(text) != OK:
+			continue
+		var keys : Dictionary
+		_find_json_keys(json.data, keys)
+		for key : String in keys:
+			var at : int = text.find("\"" + key + "\"")
+			_symbols.add_dictionary_key(key, path, text.count("\n", 0, at) if at > 0 else 0)
+
+
+static func _find_json_keys(value : Variant, keys : Dictionary) -> void:
+	if value is Dictionary:
+		for key : Variant in value:
+			keys[str(key)] = true
+			_find_json_keys(value[key], keys)
+	elif value is Array:
+		for item : Variant in value:
+			_find_json_keys(item, keys)
+
+
 func _warn_keys_read_as_members() -> void:
 	var reads : Dictionary # By name: [how many lines read it, the first path, its line]
 	for obfuscator : _ScriptObfuscator in _src_obfuscators.values():
@@ -737,7 +767,8 @@ func _obfuscate_script(path : String) -> String:
 				warnings.append("GDMaim - %s:%d: \"%s\" is a name that gets renamed, but not in this string. Add %s to the line to have the string renamed as well." % [path, found[0] + 1, found[1], hint])
 		for found in obfuscator.find_names_given_to_name_parameters():
 			var parameters : String = _Settings.current.preprocessor_prefix + _PreprocessorHints.OBFUSCATE_STRING_PARAMETERS + " " + found[3]
-			warnings.append("GDMaim - %s:%d: \"%s\" is a name that gets renamed, but not in this string, which %s() looks for among the names that %s() gives. Add %s ahead of that function to have the string renamed as well." % [path, found[0] + 1, found[1], found[2], found[4], parameters])
+			var does : String = "gives to %s() as the name" if found[5] else "looks for among the names that %s() gives"
+			warnings.append("GDMaim - %s:%d: \"%s\" is a name that gets renamed, but not in this string, which %s() %s. Add %s ahead of that function to have the string renamed as well." % [path, found[0] + 1, found[1], found[2], does % found[4], parameters])
 		for found in obfuscator.find_names_lost_by_pattern():
 			var names : PackedStringArray = found[4]
 			var more : String = " and %d more" % (names.size() - 1) if names.size() > 1 else ""

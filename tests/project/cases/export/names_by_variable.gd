@@ -59,3 +59,7 @@ func nv_from_untyped(other, key := "nv_speed") -> Variant:
 
 func nv_from_autoload(slot : String) -> Variant:
 	return Boot.get("nv_slot_" + slot)
+
+# Warned about: a name given to a function that gives it to get(), but not a string that is no name
+func nv_through_a_function() -> Variant:
+	return nv_gives_a_name("nv_speed") if nv_gives_a_name("nv_unknown") else nv_gives_a_name("nv_locked_slot_hand")

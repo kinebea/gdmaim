@@ -586,8 +586,9 @@ func find_keys_read_as_members() -> Array:
 
 
 ## Takes note of the parameters of the functions that look for the name they are given among the names of
-## members, as in "if method.name == method_name" after get_script_method_list(), for
-## find_names_given_to_name_parameters(). Takes the output of parse(), before any script is run()
+## members, as in "if method.name == method_name" after get_script_method_list(), or give it where a name is
+## expected, as in get(property), for find_names_given_to_name_parameters(). Takes the output of parse(),
+## before any script is run()
 func collect_name_parameters() -> void:
 	var tokens : Array[_Token] = _get_code_tokens()
 	for function in _get_functions(tokens):
@@ -608,12 +609,19 @@ func collect_name_parameters() -> void:
 					break
 			elif depth == 1 and tokens[at].is_symbol() and (tokens[at - 1].is_punctuator("(") or tokens[at - 1].is_punctuator(",")):
 				parameters[tokens[at].get_value()] = parameters.size()
+		if parameters.is_empty():
+			continue
+		# A parameter given alone where a name is expected, as in get(property)
+		for at in range(body, function[1] - 1):
+			var argument : int = _find_name_argument(tokens, at)
+			if argument >= 0 and argument + 1 < function[1] and parameters.has(tokens[argument].get_value()) and tokens[argument].is_symbol() and (tokens[argument + 1].is_punctuator(",") or tokens[argument + 1].is_punctuator(")")):
+				_symbol_table.add_name_parameter(name.symbol, parameters[tokens[argument].get_value()], tokens[argument].get_value(), tokens[at].get_value(), true)
 		var list : String = ""
 		for at in range(body, function[1] - 1):
 			if NAME_LISTS.has(tokens[at].get_value()) and tokens[at].is_symbol() and tokens[at + 1].is_punctuator("("):
 				list = tokens[at].get_value()
 				break
-		if !list or parameters.is_empty():
+		if !list:
 			continue
 		for at in range(body + 1, function[1] - 1):
 			if !tokens[at].is_operator("==") and !tokens[at].is_operator("!="):
@@ -624,12 +632,13 @@ func collect_name_parameters() -> void:
 			elif _is_parameter(tokens, at + 1, parameters) and _reads_name_before(tokens, at - 1):
 				parameter = tokens[at + 1].get_value()
 			if parameter:
-				_symbol_table.add_name_parameter(name.symbol, parameters[parameter], parameter, list)
+				_symbol_table.add_name_parameter(name.symbol, parameters[parameter], parameter, list, false)
 
 
 ## The strings given to a function that collect_name_parameters() found to look for the name it is given
-## among the names of members, where the string is a name that gets renamed. Each one as [line of source,
-## name, the function, its parameter, the function the names are read from]. Takes the output of run()
+## among the names of members, or to give where a name is expected, where the string is a name that gets
+## renamed. Each one as [line of source, name, the function, its parameter, the function the names are read
+## from or the name is given to, whether it is given]. Takes the output of run()
 func find_names_given_to_name_parameters() -> Array:
 	var tokens : Array[_Token] = _get_code_tokens()
 	var found : Array = []

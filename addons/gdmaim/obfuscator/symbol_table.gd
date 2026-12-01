@@ -29,8 +29,9 @@ var _custom_seed : int = 0
 var _class_names : Dictionary
 var _used_ids : Dictionary
 var _global_types : Dictionary # The type each declaration of a member name is written with, or "" where they differ
-# The parameters of the functions that look for the name they are given among the names of members, by the
-# function: { index of the parameter: [its name, the function the names are read from] }
+# The parameters of the functions that look for the name they are given among the names of members, or give
+# it where a name is expected, as in get(property), by the function: { index of the parameter: [its name,
+# the function the names are read from or the name is given to, whether it is given] }
 var _name_parameters : Dictionary
 var _typed_members : Dictionary # The names of members that some declaration gives a type
 var _dictionary_keys : Dictionary # The names written as the key of a dictionary, as in { key = 1 } or { "key": 1 }, with where the first is: [path, line]
@@ -141,10 +142,10 @@ func find_names_lost_by(method : String, argument : String) -> PackedStringArray
 	return lost
 
 
-func add_name_parameter(function : _Symbol, index : int, parameter : String, list : String) -> void:
+func add_name_parameter(function : _Symbol, index : int, parameter : String, method : String, given : bool) -> void:
 	if !_name_parameters.has(function.get_root()):
 		_name_parameters[function.get_root()] = {}
-	_name_parameters[function.get_root()][index] = [parameter, list]
+	_name_parameters[function.get_root()][index] = [parameter, method, given]
 
 
 func get_name_parameters(function : _Symbol) -> Dictionary:
@@ -275,7 +276,11 @@ func _is_dictionary(symbol : _Symbol, symbol_path : _SymbolPath) -> bool:
 	# Or it is declared without a type, or as a Variant, and its script only sets it to dictionaries
 	if symbol.set_to == SET_TO_DICTIONARY and (symbol.type == "" or symbol.type == "Variant"):
 		return true
-	return _is_dictionary_type(_get_type_of_value(symbol.type, symbol_path))
+	# A member known by its name, read from something else, when each declaration of that name is a Dictionary
+	var type : String = symbol.type
+	if !type and symbol == _global_symbols.get(symbol.get_name()):
+		type = _global_types.get(symbol.get_name(), "")
+	return _is_dictionary_type(_get_type_of_value(type, symbol_path))
 
 
 static func _is_dictionary_type(type : String) -> bool:
