@@ -579,7 +579,9 @@ func _read_number() -> void:
 
 func _read_identifier() -> void:
 	var id : String = _read_while(_is_valid_identifier)
-	if _is_keyword(id):
+	# A keyword after a dot is the name of a member or of a key, as in option.var
+	var after_dot : bool = !_tokens.is_empty() and _tokens.back().is_punctuator(".")
+	if _is_keyword(id) and !after_dot:
 		_add_keyword(id)
 		_can_be_nodepath = true
 	elif _is_literal(id):
