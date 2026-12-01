@@ -654,6 +654,8 @@ Due to the dynamic nature of GDScript, the obfuscator cannot safely assume the s
 
 > The above limitation also applies to built-in classes, types, functions, etc. An identifier called `current_animation` for example, will _never_ get obfuscated, as `AnimationPlayer.current_animation` already exists.
 
+The same goes for the keys of the dictionaries the engine gives, which are read with a dot from things of no known type: `connection.callable` for each of `get_incoming_connections()`, `now.year` of `Time.get_datetime_dict_from_system()`, `hit.collider` of `intersect_ray()`. A member called `callable` or `year` keeps its name, so those reads still find their keys. The list is `DICTIONARY_KEYS` in `builtins.gd`.
+
 ### Animated meshes
 
 When using imported animated meshes in 'tscn' files, animations seem to always get embedded, which may take up a huge amount of space and significantly stall the obfuscation.

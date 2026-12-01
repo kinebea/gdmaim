@@ -12,7 +12,7 @@ var nv_speed : float = 3.0
 var nv_locked_slot_hand : int = 4 ##LOCK_SYMBOLS
 
 func nv_not_run(slot : String) -> int:
-	var property : String = "nv_slot_" + slot
+	var property : String = "nv_slot_" + slot if slot.length() > 1 else "nv_slot_" + slot.to_lower()
 	return get(property) + get(slot + "_feet")
 
 func nv_not_run_either() -> float:
@@ -46,3 +46,13 @@ var nv_after_a_function : String = "nv_speed"
 
 func run_case() -> String:
 	return "ok"
+
+func nv_from_other(holder : Node, property := &"nv_speed") -> Variant:
+	return holder.get(property)
+
+# Not warned about: get() of a Dictionary, or of something of no known type, which may be one
+func nv_from_dictionary(stats : Dictionary, key := "nv_speed") -> Variant:
+	return stats.get(key)
+
+func nv_from_untyped(other, key := "nv_speed") -> Variant:
+	return other.get(key)

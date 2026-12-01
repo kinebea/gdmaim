@@ -90,6 +90,7 @@ The lines beginning with `;` at the top of a configuration are for `run.sh`:
   addon is left next to it. No export templates are needed: `run.sh` writes a file that passes for one.
 - `export_log` is an expression the output of the export has to match. It may be given several times.
 - `export_log_not` is one the output of the export must not match.
+- `export_log_once` is one the output of the export has to match on exactly one line.
 - `project_setting` is a setting of the project, as `section/key=value`, added to `project.godot` for
   that configuration, so the exported game has it as well. It may be given several times.
 - `translate_log` has the log of the game translated with the source map of the export. It is an

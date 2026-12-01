@@ -829,13 +829,22 @@ func _find_name_argument(tokens : Array[_Token], i : int) -> int:
 		at += 1
 	if depth < 0 or at >= tokens.size() or tokens[at].is_punctuator(")"):
 		return -1
-	# Something else may be a Dictionary, whose keys are no names, unless the name is a StringName and it is
-	# not declared to be a Dictionary
-	if of_other and !(tokens[at].get_value() == "&" and !tokens[at].is_string_literal()):
+	# Something else may be a Dictionary, whose keys are no names, unless the name is a StringName or it is
+	# declared to be of a class, and it is not declared to be a Dictionary
+	if of_other and !(tokens[at].get_value() == "&" and !tokens[at].is_string_literal()) and !_is_of_class(tokens[i - 2]):
 		return -1
 	if of_other and tokens[i - 2].is_symbol() and tokens[i - 2].symbol and _SymbolTable._is_dictionary_type(tokens[i - 2].symbol.get_root().type):
 		return -1
 	return at
+
+
+# Whether the token is a symbol declared to be of a class, of a script or of the engine, whose get() and
+# the like take names, and not of a Dictionary or another built-in type
+func _is_of_class(token : _Token) -> bool:
+	if !token.is_symbol() or !token.symbol:
+		return false
+	var type : String = token.symbol.get_root().type
+	return ClassDB.class_exists(type) or _symbol_table.is_class_name(type)
 
 
 # The string given alone as the value of a key of NAME_KEYS at the given token, as in { "method": "my_method" }

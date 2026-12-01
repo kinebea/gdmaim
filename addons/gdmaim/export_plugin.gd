@@ -150,6 +150,8 @@ func _export_begin(features : PackedStringArray, is_debug : bool, path : String,
 	# A script may declare one with the same name, which every other script still reads as the global one
 	for constant_ in builtins.GLOBAL_CONSTANTS:
 		_symbols.lock_symbol_name(constant_)
+	for key in builtins.DICTIONARY_KEYS:
+		_symbols.lock_symbol_name(key)
 	for variant in builtins.VARIANTS:
 		if variant.has("class"):
 			_symbols.lock_symbol_name(variant["class"])
@@ -723,30 +725,37 @@ func _obfuscate_script(path : String) -> String:
 	if _Settings.current.obfuscation_enabled:
 		var hint : String = _Settings.current.preprocessor_prefix + _PreprocessorHints.OBFUSCATE_STRINGS
 		var lock : String = _Settings.current.preprocessor_prefix + _PreprocessorHints.LOCK_SYMBOLS
+		# A line may hold the same thing twice, which is warned about once
+		var warnings : PackedStringArray
 		for found in obfuscator.find_unrenamed_names():
 			if found[2]:
 				# A hint on the line would rename the keys of the dictionary as well
-				push_warning("GDMaim - %s:%d: \"%s\" is a name that gets renamed, but not in this string, which is given as the %s of a dictionary. Add %s where it is declared to keep its name." % [path, found[0] + 1, found[1], found[2], lock])
+				warnings.append("GDMaim - %s:%d: \"%s\" is a name that gets renamed, but not in this string, which is given as the %s of a dictionary. Add %s where it is declared to keep its name." % [path, found[0] + 1, found[1], found[2], lock])
 			else:
-				push_warning("GDMaim - %s:%d: \"%s\" is a name that gets renamed, but not in this string. Add %s to the line to have the string renamed as well." % [path, found[0] + 1, found[1], hint])
+				warnings.append("GDMaim - %s:%d: \"%s\" is a name that gets renamed, but not in this string. Add %s to the line to have the string renamed as well." % [path, found[0] + 1, found[1], hint])
 		for found in obfuscator.find_names_given_to_name_parameters():
 			var parameters : String = _Settings.current.preprocessor_prefix + _PreprocessorHints.OBFUSCATE_STRING_PARAMETERS + " " + found[3]
-			push_warning("GDMaim - %s:%d: \"%s\" is a name that gets renamed, but not in this string, which %s() looks for among the names that %s() gives. Add %s ahead of that function to have the string renamed as well." % [path, found[0] + 1, found[1], found[2], found[4], parameters])
+			warnings.append("GDMaim - %s:%d: \"%s\" is a name that gets renamed, but not in this string, which %s() looks for among the names that %s() gives. Add %s ahead of that function to have the string renamed as well." % [path, found[0] + 1, found[1], found[2], found[4], parameters])
 		for found in obfuscator.find_names_lost_by_pattern():
 			var names : PackedStringArray = found[4]
 			var more : String = " and %d more" % (names.size() - 1) if names.size() > 1 else ""
-			push_warning("GDMaim - %s:%d: %s(\"%s\") picks among the names that %s() gives, which no longer has \"%s\"%s once renamed. Add %s where they are declared to keep their names." % [path, found[0] + 1, found[1], found[2], found[3], names[0], more, lock])
+			warnings.append("GDMaim - %s:%d: %s(\"%s\") picks among the names that %s() gives, which no longer has \"%s\"%s once renamed. Add %s where they are declared to keep their names." % [path, found[0] + 1, found[1], found[2], found[3], names[0], more, lock])
 		for found in obfuscator.find_names_given_by_variable():
 			var names : PackedStringArray = found[4]
 			if !found[1]:
-				push_warning("GDMaim - %s:%d: \"%s\" is a name that gets renamed, but not in this string, which may be the name not written out that %s() in the same function is given. Add %s where it is declared to keep its name, or %s to the line to have the string renamed as well." % [path, found[0] + 1, found[2], found[3], lock, hint])
+				warnings.append("GDMaim - %s:%d: \"%s\" is a name that gets renamed, but not in this string, which may be the name not written out that %s() in the same function is given. Add %s where it is declared to keep its name, or %s to the line to have the string renamed as well." % [path, found[0] + 1, found[2], found[3], lock, hint])
 				continue
 			var more : String = " and %d more" % (names.size() - 1) if names.size() > 1 else ""
 			var built : String = {"begins_with": "\"%s\" + ...", "ends_with": "... + \"%s\"", "contains": "... + \"%s\" + ..."}[found[1]] % found[2]
 			var no_longer : String = {"begins_with": "begin with", "ends_with": "end with", "contains": "have"}[found[1]]
 			if names.size() == 1:
 				no_longer = {"begins_with": "begins with", "ends_with": "ends with", "contains": "has"}[found[1]]
-			push_warning("GDMaim - %s:%d: %s may build the name that %s() in the same function is given, but \"%s\"%s no longer %s \"%s\" once renamed. Add %s where they are declared to keep their names." % [path, found[0] + 1, built, found[3], names[0], more, no_longer, found[2], lock])
+			warnings.append("GDMaim - %s:%d: %s may build the name that %s() in the same function is given, but \"%s\"%s no longer %s \"%s\" once renamed. Add %s where they are declared to keep their names." % [path, found[0] + 1, built, found[3], names[0], more, no_longer, found[2], lock])
+		var warned : Dictionary
+		for warning in warnings:
+			if !warned.has(warning):
+				warned[warning] = true
+				push_warning(warning)
 
 	# Inject startup code into the first autoload
 	if path == _inject_autoload:

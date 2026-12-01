@@ -30,6 +30,7 @@ func _ready() -> void:
 		"parser/lua_dictionaries",
 		"parser/dictionary_literal",
 		"parser/typed_dictionary",
+		"parser/engine_dictionaries",
 		"parser/enums",
 		"parser/autoload_locals",
 		"parser/match_patterns",

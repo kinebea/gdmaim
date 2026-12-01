@@ -705,6 +705,26 @@ const GLOBAL_CONSTANTS : PackedStringArray = [
 	"VERTICAL_ALIGNMENT_FILL",
 	"VERTICAL_ALIGNMENT_TOP",
 ]
+# The keys of the dictionaries the engine gives, which scripts read with a dot from things of no
+# known type, as in connection.callable or now.year
+const DICTIONARY_KEYS : PackedStringArray = [
+	# Object.get_incoming_connections(), get_signal_connection_list(), Signal.get_connections()
+	"signal", "callable", "flags",
+	# Object.get_property_list(), get_method_list(), get_signal_list() and the like
+	"name", "class_name", "type", "hint", "hint_string", "usage", "args", "default_args", "id", "return",
+	# Time.get_datetime_dict_from_system() and the like, Time.get_time_zone_from_system()
+	"year", "month", "day", "weekday", "hour", "minute", "second", "dst", "bias",
+	# Engine.get_version_info()
+	"major", "minor", "patch", "hex", "status", "build", "hash", "timestamp", "string",
+	# OS.get_memory_info(), OS.execute_with_pipe()
+	"physical", "free", "available", "stack", "stdio", "stderr", "pid",
+	# intersect_ray(), intersect_point(), intersect_shape(), get_rest_info() of PhysicsDirectSpaceState2D/3D
+	"collider", "collider_id", "normal", "position", "rid", "shape", "face_index", "linear_velocity", "point",
+	# Input.get_joy_info()
+	"raw_name", "vendor_id", "product_id", "steam_input_index", "xinput_index",
+	# ProjectSettings.get_global_class_list()
+	"class", "base", "icon", "language", "path", "is_abstract", "is_tool",
+]
 const VARIANTS : Array[Dictionary] = [
 	{
 		"class": "AABB",

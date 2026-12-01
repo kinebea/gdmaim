@@ -161,6 +161,17 @@ for config in $configs; do
 			pass
 		fi
 	done <<< "$(options "$config" export_log_not)"
+	while IFS= read -r once; do
+		if [ -z "$once" ]; then
+			continue
+		fi
+		count=$(grep -c -E "$once" "out/export.$config.log")
+		if [ "$count" = "1" ]; then
+			pass
+		else
+			fail "export | the export reports $count times, not once: $once"
+		fi
+	done <<< "$(options "$config" export_log_once)"
 
 	# The cases, which the exported project runs itself
 	if [ "$(option "$config" run)" = "skip" ]; then
