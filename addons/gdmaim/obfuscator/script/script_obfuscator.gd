@@ -609,13 +609,17 @@ func collect_name_parameters() -> void:
 					break
 			elif depth == 1 and tokens[at].is_symbol() and (tokens[at - 1].is_punctuator("(") or tokens[at - 1].is_punctuator(",")):
 				parameters[tokens[at].get_value()] = parameters.size()
-		if parameters.is_empty():
-			continue
-		# A parameter given alone where a name is expected, as in get(property)
+		# A parameter or a member given alone where a name is expected, as in get(property)
 		for at in range(body, function[1] - 1):
 			var argument : int = _find_name_argument(tokens, at)
-			if argument >= 0 and argument + 1 < function[1] and parameters.has(tokens[argument].get_value()) and tokens[argument].is_symbol() and (tokens[argument + 1].is_punctuator(",") or tokens[argument + 1].is_punctuator(")")):
+			if argument < 0 or argument + 1 >= function[1] or !tokens[argument].is_symbol() or tokens[argument - 1].is_punctuator(".") or !(tokens[argument + 1].is_punctuator(",") or tokens[argument + 1].is_punctuator(")")):
+				continue
+			if parameters.has(tokens[argument].get_value()):
 				_symbol_table.add_name_parameter(name.symbol, parameters[tokens[argument].get_value()], tokens[argument].get_value(), tokens[at].get_value(), true)
+			elif tokens[argument].symbol:
+				_symbol_table.add_name_member(tokens[argument].symbol, path, tokens[argument].source_line, tokens[at].get_value())
+		if parameters.is_empty():
+			continue
 		var list : String = ""
 		for at in range(body, function[1] - 1):
 			if NAME_LISTS.has(tokens[at].get_value()) and tokens[at].is_symbol() and tokens[at + 1].is_punctuator("("):
@@ -1016,9 +1020,12 @@ func _shuffle_toplevel() -> void:
 		else:
 			blocks.append(block)
 	
+	var statement_line : _Tokenizer._Line = null # The last line before this one that holds code
 	for i in lines.size():
 		var line : _Tokenizer._Line = lines[i]
 		var prev_line : _Tokenizer._Line = lines[i - 1] if i >= 1 else null
+		if prev_line and prev_line.has_statement():
+			statement_line = prev_line
 		var starter_token : _Token = line.tokens[0] if line.tokens else null
 		var prev_starter_token : _Token = prev_line.tokens[0] if prev_line and prev_line.tokens else null
 		if starter_token and _Builtins.STARTER_TOKENS.has(starter_token.get_value()):
@@ -1061,7 +1068,7 @@ func _shuffle_toplevel() -> void:
 			add_block.call(current_block, current_is_onready)
 			current_block = []
 			current_is_onready = true
-		elif line.get_indentation() == 0 and starter_token and (starter_token.is_keyword() or starter_token.is_annotation()) and !_is_annotation_line(prev_line):
+		elif line.get_indentation() == 0 and starter_token and (starter_token.is_keyword() or starter_token.is_annotation()) and !_is_annotation_line(statement_line):
 			add_block.call(current_block, current_is_onready)
 			current_block = []
 			current_is_onready = false

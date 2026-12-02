@@ -889,6 +889,8 @@ func _obfuscate_resource(path : String, source_data : String) -> String:
 	_Logger.write("---------- " + " Obfuscating resource " + path + " ----------\n")
 	
 	obfuscator.run(source_data, _symbols)
+	for warning in obfuscator.warnings:
+		push_warning(warning)
 	
 	var data : String = obfuscator.get_data()
 	if codes.size() > 0:

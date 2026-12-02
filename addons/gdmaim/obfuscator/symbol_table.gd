@@ -33,6 +33,7 @@ var _global_types : Dictionary # The type each declaration of a member name is w
 # it where a name is expected, as in get(property), by the function: { index of the parameter: [its name,
 # the function the names are read from or the name is given to, whether it is given] }
 var _name_parameters : Dictionary
+var _name_members : Dictionary # The members given alone where a name is expected, as in get(property), by name: [path, line, the function given it]
 var _typed_members : Dictionary # The names of members that some declaration gives a type
 var _dictionary_keys : Dictionary # The names written as the key of a dictionary, as in { key = 1 } or { "key": 1 }, with where the first is: [path, line]
 var _autoloads : Dictionary # The names of the autoloads
@@ -150,6 +151,20 @@ func add_name_parameter(function : _Symbol, index : int, parameter : String, met
 
 func get_name_parameters(function : _Symbol) -> Dictionary:
 	return _name_parameters.get(function.get_root(), {})
+
+
+# Takes note of a member given alone where a name is expected, as in get(property)
+func add_name_member(symbol : _Symbol, path : String, line : int, method : String) -> void:
+	var root : _Symbol = symbol.get_root()
+	var name : String = root.get_source_name()
+	if _global_symbols.get(name) == root and !_name_members.has(name):
+		_name_members[name] = [path, line, method]
+
+
+# Where the member of that name is first given alone where a name is expected, as [path, line, the function
+# given it], or [] for nowhere
+func find_name_member(name : String) -> Array:
+	return _name_members.get(name, [])
 
 
 static func _picks(name : String, method : String, argument : String) -> bool:

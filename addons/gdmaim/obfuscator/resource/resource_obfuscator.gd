@@ -4,6 +4,7 @@ extends RefCounted
 const _Logger := preload("../../logger.gd")
 const _Settings := preload("../../settings.gd")
 const _SymbolTable := preload("../symbol_table.gd")
+const _PreprocessorHints := preload("../script/preprocessor_hints.gd")
 const Resources : PackedStringArray = ["tres", "res", "gdshader"]
 const PATH_RESOURCES : PackedStringArray = ["Animation", "SceneReplicationConfig", "AnimationNodeStateMachineTransition"]
 
@@ -14,6 +15,7 @@ static var c_strip : RegEx = null:
 		return c_strip
 
 var path : String
+var warnings : PackedStringArray # Of the last run()
 
 var _source_data : String
 var _data : String
@@ -26,6 +28,7 @@ func _init(path : String) -> void:
 func run(source_data : String, symbol_table : _SymbolTable) -> bool:
 	_source_data = source_data
 	_data = ""
+	warnings = []
 	
 	if symbol_table.settings.exclude_resources:
 		_data = source_data
@@ -136,6 +139,7 @@ func run(source_data : String, symbol_table : _SymbolTable) -> bool:
 							if node_path != new_path:
 								_Logger.write(str(i+1) + " found node path '" + node_path + "' = " + new_path)
 						
+						_check_name_value(tokens[0], tokens[1], i, symbol_table)
 						var new_symbol : _SymbolTable._Symbol = symbol_table.find_global_symbol(tokens[0])
 						if new_symbol:
 							line = str(new_symbol.name) + " = " + tokens[1]
@@ -231,6 +235,20 @@ func get_data() -> String:
 
 func set_data(custom : String) -> void:
 	_data = custom
+
+
+# A property that a script gives alone where a name is expected, as in get(property), set to a name that
+# gets renamed, which it then no longer finds
+func _check_name_value(property : String, value : String, line : int, symbol_table : _SymbolTable) -> void:
+	var member : Array = symbol_table.find_name_member(property)
+	value = value.strip_edges().trim_prefix("&")
+	if !member or !value.begins_with('"') or !value.ends_with('"'):
+		return
+	var name : String = _read_string(value)
+	var symbol : _SymbolTable._Symbol = symbol_table.find_global_symbol(name)
+	if symbol and symbol.get_name() != name:
+		var lock : String = _Settings.current.preprocessor_prefix + _PreprocessorHints.LOCK_SYMBOLS
+		warnings.append("GDMaim - %s:%d: \"%s\" is a name that gets renamed, but not in this value of %s, which %s() is given as the name at %s:%d. Add %s where it is declared to keep its name." % [path, line + 1, name, property, member[2], member[0], member[1] + 1, lock])
 
 
 func _replace_first(str : String, replace : String, with : String) -> String:

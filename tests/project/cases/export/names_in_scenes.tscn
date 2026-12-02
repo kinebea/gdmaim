@@ -1,0 +1,11 @@
+[gd_scene load_steps=2 format=3]
+
+[ext_resource type="Script" path="res://cases/export/names_in_scenes.gd" id="1"]
+
+[node name="Root" type="Node"]
+script = ExtResource("1")
+nsc_setting = &"nsc_volume"
+
+[node name="Other" type="Node" parent="."]
+script = ExtResource("1")
+nsc_setting = &"nsc_unknown"

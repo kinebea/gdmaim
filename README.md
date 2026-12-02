@@ -308,6 +308,12 @@ The same goes for a function that gives a parameter alone to `get()` and the lik
 GDMaim - res://ui/options.gd:40: "upscale_mode" is a name that gets renamed, but not in this string, which read() gives to get() as the name. Add ##OBFUSCATE_STRING_PARAMETERS property ahead of that function to have the string renamed as well.
 ```
 
+And for a member given alone to `get()` and the like, as in `Settings.get(setting)` with `@export var setting : StringName`, when a scene or a resource sets it to a name that gets renamed:
+
+```
+GDMaim - res://menus/options.tscn:47: "fullscreen" is a name that gets renamed, but not in this value of setting, which get() is given as the name at res://menus/settings_toggle.gd:76. Add ##LOCK_SYMBOLS where it is declared to keep its name.
+```
+
 `##OBFUSCATE_STRING_PARAMETERS arg_name`: Must be at the beginning of a line and before a function declaration. For all specified _string_ parameters, obfuscate the arguments when the function is called.
 
 ```js
