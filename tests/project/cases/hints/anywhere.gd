@@ -14,6 +14,6 @@ func run_case() -> String:
 		return "hint after other text in a comment"
 	if get("ha_first") != 2 or get("ha_second") != 3:
 		return "section marker followed by text"
-	if OS.has_feature("renamed") and get("ha_free") != null:
+	if OS.has_feature("renamed") and get_property_list().any(func(property : Dictionary) -> bool: return property.name == "ha_free"):
 		return "the section did not end"
 	return "ok" if ha_free == 4 else "ha_free"

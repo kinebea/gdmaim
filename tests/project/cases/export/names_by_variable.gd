@@ -63,3 +63,16 @@ func nv_from_autoload(slot : String) -> Variant:
 # Warned about: a name given to a function that gives it to get(), but not a string that is no name
 func nv_through_a_function() -> Variant:
 	return nv_gives_a_name("nv_speed") if nv_gives_a_name("nv_unknown") else nv_gives_a_name("nv_locked_slot_hand")
+
+# Not warned about: what a Callable is called with, which is no name, also given through a function
+func nv_calls_back(callback : Callable, value : Variant) -> Variant:
+	return callback.call(value)
+
+func nv_through_a_callable(callback : Callable, other) -> Variant:
+	var label : String = "nv_only_called"
+	return callback.call(label) if other else other.call(label)
+
+func nv_through_a_wrapper(callback : Callable) -> Variant:
+	return nv_calls_back(callback, "nv_only_called")
+
+var nv_only_called : int = 5

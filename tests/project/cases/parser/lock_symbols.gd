@@ -29,6 +29,6 @@ func run_case() -> String:
 		return "renamed despite the hint: " + ", ".join(renamed)
 	if get("ls_property") != 1:
 		return "property with a getter inside a locked section"
-	if OS.has_feature("renamed") and (get("ls_between") != null or get("ls_after") != null):
+	if OS.has_feature("renamed") and (get_property_list().any(func(property : Dictionary) -> bool: return property.name == "ls_between") or get_property_list().any(func(property : Dictionary) -> bool: return property.name == "ls_after")):
 		return "the hint also locked a variable next to it"
 	return "ok"

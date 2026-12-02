@@ -235,6 +235,8 @@ func _export_begin(features : PackedStringArray, is_debug : bool, path : String,
 		# JUMP 127
 	if settings.obfuscation_enabled:
 		_symbols.obfuscate_symbols()
+		if settings.keep_warned_names:
+			_keep_warned_names()
 		_warn_keys_read_as_members()
 
 	var named_enums : bool = true
@@ -755,46 +757,88 @@ func _obfuscate_script(path : String) -> String:
 	
 	obfuscator.run(_features)
 	if _Settings.current.obfuscation_enabled:
-		var hint : String = _Settings.current.preprocessor_prefix + _PreprocessorHints.OBFUSCATE_STRINGS
-		var lock : String = _Settings.current.preprocessor_prefix + _PreprocessorHints.LOCK_SYMBOLS
 		# A line may hold the same thing twice, which is warned about once
-		var warnings : PackedStringArray
-		for found in obfuscator.find_unrenamed_names():
-			if found[2]:
-				# A hint on the line would rename the keys of the dictionary as well
-				warnings.append("GDMaim - %s:%d: \"%s\" is a name that gets renamed, but not in this string, which is given as the %s of a dictionary. Add %s where it is declared to keep its name." % [path, found[0] + 1, found[1], found[2], lock])
-			else:
-				warnings.append("GDMaim - %s:%d: \"%s\" is a name that gets renamed, but not in this string. Add %s to the line to have the string renamed as well." % [path, found[0] + 1, found[1], hint])
-		for found in obfuscator.find_names_given_to_name_parameters():
-			var parameters : String = _Settings.current.preprocessor_prefix + _PreprocessorHints.OBFUSCATE_STRING_PARAMETERS + " " + found[3]
-			var does : String = "gives to %s() as the name" if found[5] else "looks for among the names that %s() gives"
-			warnings.append("GDMaim - %s:%d: \"%s\" is a name that gets renamed, but not in this string, which %s() %s. Add %s ahead of that function to have the string renamed as well." % [path, found[0] + 1, found[1], found[2], does % found[4], parameters])
-		for found in obfuscator.find_names_lost_by_pattern():
-			var names : PackedStringArray = found[4]
-			var more : String = " and %d more" % (names.size() - 1) if names.size() > 1 else ""
-			warnings.append("GDMaim - %s:%d: %s(\"%s\") picks among the names that %s() gives, which no longer has \"%s\"%s once renamed. Add %s where they are declared to keep their names." % [path, found[0] + 1, found[1], found[2], found[3], names[0], more, lock])
-		for found in obfuscator.find_names_given_by_variable():
-			var names : PackedStringArray = found[4]
-			if !found[1]:
-				warnings.append("GDMaim - %s:%d: \"%s\" is a name that gets renamed, but not in this string, which may be the name not written out that %s() in the same function is given. Add %s where it is declared to keep its name, or %s to the line to have the string renamed as well." % [path, found[0] + 1, found[2], found[3], lock, hint])
-				continue
-			var more : String = " and %d more" % (names.size() - 1) if names.size() > 1 else ""
-			var built : String = {"begins_with": "\"%s\" + ...", "ends_with": "... + \"%s\"", "contains": "... + \"%s\" + ..."}[found[1]] % found[2]
-			var no_longer : String = {"begins_with": "begin with", "ends_with": "end with", "contains": "have"}[found[1]]
-			if names.size() == 1:
-				no_longer = {"begins_with": "begins with", "ends_with": "ends with", "contains": "has"}[found[1]]
-			warnings.append("GDMaim - %s:%d: %s may build the name that %s() in the same function is given, but \"%s\"%s no longer %s \"%s\" once renamed. Add %s where they are declared to keep their names." % [path, found[0] + 1, built, found[3], names[0], more, no_longer, found[2], lock])
 		var warned : Dictionary
-		for warning in warnings:
-			if !warned.has(warning):
-				warned[warning] = true
-				push_warning(warning)
+		for found in _find_name_warnings(obfuscator):
+			if !warned.has(found[2]):
+				warned[found[2]] = true
+				push_warning(found[2])
 
 	# Inject startup code into the first autoload
 	if path == _inject_autoload:
 		_inject_source_map_name(obfuscator)
 
 	return obfuscator.generate_source_code()
+
+
+# What a script would no longer find once renamed, each as [line of source, the names that would keep it
+# working by keeping their name, the warning]
+func _find_name_warnings(obfuscator : _ScriptObfuscator) -> Array:
+	var path : String = obfuscator.path
+	var hint : String = _Settings.current.preprocessor_prefix + _PreprocessorHints.OBFUSCATE_STRINGS
+	var lock : String = _Settings.current.preprocessor_prefix + _PreprocessorHints.LOCK_SYMBOLS
+	var warnings : Array
+	for found in obfuscator.find_unrenamed_names():
+		if found[2]:
+			# A hint on the line would rename the keys of the dictionary as well
+			warnings.append([found[0], [found[1]], "GDMaim - %s:%d: \"%s\" is a name that gets renamed, but not in this string, which is given as the %s of a dictionary. Add %s where it is declared to keep its name." % [path, found[0] + 1, found[1], found[2], lock]])
+		else:
+			warnings.append([found[0], [found[1]], "GDMaim - %s:%d: \"%s\" is a name that gets renamed, but not in this string. Add %s to the line to have the string renamed as well." % [path, found[0] + 1, found[1], hint]])
+	for found in obfuscator.find_names_given_to_name_parameters():
+		var parameters : String = _Settings.current.preprocessor_prefix + _PreprocessorHints.OBFUSCATE_STRING_PARAMETERS + " " + found[3]
+		var does : String = "gives to %s() as the name" if found[5] else "looks for among the names that %s() gives"
+		warnings.append([found[0], [found[1]], "GDMaim - %s:%d: \"%s\" is a name that gets renamed, but not in this string, which %s() %s. Add %s ahead of that function to have the string renamed as well." % [path, found[0] + 1, found[1], found[2], does % found[4], parameters]])
+	for found in obfuscator.find_names_lost_by_pattern():
+		var names : PackedStringArray = found[4]
+		var more : String = " and %d more" % (names.size() - 1) if names.size() > 1 else ""
+		warnings.append([found[0], Array(names), "GDMaim - %s:%d: %s(\"%s\") picks among the names that %s() gives, which no longer has \"%s\"%s once renamed. Add %s where they are declared to keep their names." % [path, found[0] + 1, found[1], found[2], found[3], names[0], more, lock]])
+	for found in obfuscator.find_names_given_by_variable():
+		var names : PackedStringArray = found[4]
+		if !found[1]:
+			warnings.append([found[0], [found[2]], "GDMaim - %s:%d: \"%s\" is a name that gets renamed, but not in this string, which may be the name not written out that %s() in the same function is given. Add %s where it is declared to keep its name, or %s to the line to have the string renamed as well." % [path, found[0] + 1, found[2], found[3], lock, hint]])
+			continue
+		var more : String = " and %d more" % (names.size() - 1) if names.size() > 1 else ""
+		var built : String = {"begins_with": "\"%s\" + ...", "ends_with": "... + \"%s\"", "contains": "... + \"%s\" + ..."}[found[1]] % found[2]
+		var no_longer : String = {"begins_with": "begin with", "ends_with": "end with", "contains": "have"}[found[1]]
+		if names.size() == 1:
+			no_longer = {"begins_with": "begins with", "ends_with": "ends with", "contains": "has"}[found[1]]
+		warnings.append([found[0], Array(names), "GDMaim - %s:%d: %s may build the name that %s() in the same function is given, but \"%s\"%s no longer %s \"%s\" once renamed. Add %s where they are declared to keep their names." % [path, found[0] + 1, built, found[3], names[0], more, no_longer, found[2], lock]])
+	return warnings
+
+
+# Gives back their names to the members that the scripts and scenes would no longer find once renamed,
+# which would be warned about, before any file is exported with the names they were given. A name another
+# member has been given stays renamed, and warned about.
+func _keep_warned_names() -> void:
+	var kept : Dictionary # By name: [path, line] of the first place that would no longer find it
+	for obfuscator : _ScriptObfuscator in _src_obfuscators.values():
+		# The strings that hints rename find what gets renamed, so they need no name kept
+		obfuscator.rename_strings_ahead()
+		for found in _find_name_warnings(obfuscator):
+			for name : String in found[1]:
+				if !kept.has(name):
+					kept[name] = [obfuscator.path, found[0]]
+		for found in obfuscator.find_keys_read_as_members():
+			if !kept.has(found[1]):
+				kept[found[1]] = [obfuscator.path, found[0]]
+		obfuscator.undo_string_renames()
+	# The values of scenes and resources saved as text; those in binary files stay warned about
+	var excluded : PackedStringArray = get_export_preset().get_exclude_filter().split(",", false)
+	var log : Variant = _Logger.current_log
+	for path : String in _get_files("res://", ".tscn") + _get_files("res://", ".tres"):
+		if _is_excluded(path, excluded):
+			continue
+		var obfuscator := _ResourceObfuscator.new(path)
+		_Logger.swap(obfuscator)
+		obfuscator.run(FileAccess.get_file_as_string(path), _symbols)
+		for found in obfuscator.lost_names:
+			if !kept.has(found[1]):
+				kept[found[1]] = [path, found[0]]
+		_Logger.logs.erase(obfuscator)
+	_Logger.current_log = log
+	for name : String in kept:
+		if _symbols.keep_name(name):
+			print("GDMaim - %s:%d: \"%s\" keeps its name, as this would no longer find it once renamed." % [kept[name][0], kept[name][1] + 1, name])
 
 
 # Makes the script print the name of the source map as soon as it enters the tree

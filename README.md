@@ -81,6 +81,8 @@ To configure this plugin, open the GDMaim dock on the bottom left, right next to
 `Obfuscate Exports Vars`: If enabled, obfuscate export vars.
 > Note: Requires all resources which modify export vars to be saved as '.tres' files.
 
+`Keep Warned Names`: If enabled, which it is by default, a member keeps its name when GDMaim finds something that would no longer find it once renamed, like `get("speed")`, instead of warning about it. See [Preprocessor hints](#preprocessor-hints) for what it looks for. The export prints each name it keeps.
+
 `Shuffle Top-Level Declarations`: Shuffles the line positions of top-level declarations, such as variables, functions and classes.
 
 `Inline Constants`: If enabled, the value of a constant is put where its name is used, so that nothing tells any more that those places have to do with each other.
@@ -288,7 +290,7 @@ When one of those functions is given a name that is not written out, as in `get(
 GDMaim - res://ui/slots.gd:24: "_slot_" + ... may build the name that get() in the same function is given, but "_slot_armor" and 6 more no longer begin with "_slot_" once renamed. Add ##LOCK_SYMBOLS where they are declared to keep their names.
 ```
 
-That goes for `get()` and the like of the script itself, of an autoload, as in `Globals.get("scene_" + kind)`, and of something declared to be of a class, as in `holder : Node`. Something else may be a Dictionary, whose `get()` takes a key, so a call on it is warned about only when the name is a StringName, as in `&"speed"`.
+That goes for `get()` and the like of the script itself, of an autoload, as in `Globals.get("scene_" + kind)`, and of something declared to be of a class, as in `holder : Node`. Something else may be a Dictionary, whose `get()` takes a key, so a call on it is warned about only when the name is a StringName, as in `&"speed"`. In the same way `call()`, `callv()` and `call_deferred()` of something else may be those of a Callable, whose arguments are no names, as in `callback.call(value)`, so they only count where the name is written out.
 
 It also warns about a function that reads the names of members from `get_method_list()`, `get_script_method_list()`, `get_property_list()`, `get_script_property_list()`, `get_signal_list()`, `get_script_signal_list()` or `get_script_constant_map()`, and picks some by a part of their name with `begins_with()`, `ends_with()`, `contains()`, `containsn()`, `match()` or `matchn()`, when that part is in a name that gets renamed. The warning goes away once those names are locked:
 
@@ -313,6 +315,14 @@ And for a member given alone to `get()` and the like, as in `Settings.get(settin
 ```
 GDMaim - res://menus/options.tscn:47: "fullscreen" is a name that gets renamed, but not in this value of setting, which get() is given as the name at res://menus/settings_toggle.gd:76. Add ##LOCK_SYMBOLS where it is declared to keep its name.
 ```
+
+These warnings are what an export with `Keep Warned Names` turned off says. With it on, as it is by default, the names they are about keep their names instead, as if they were locked, and the export prints each one with the first place that would no longer find it:
+
+```
+GDMaim - res://player.gd:12: "on_hit" keeps its name, as this would no longer find it once renamed.
+```
+
+A string that a hint renames along with the name, as with `##OBFUSCATE_STRINGS` on its line, needs no name kept. A name that is kept stays the same everywhere it is used, see [Shared identifier names](#shared-identifier-names). The guesses about names put together, as in `"slot_" + kind`, may keep a few names that did not need it. Values in scenes and resources saved as binary files (`.scn`, `.res`) are not looked at ahead of the export, so those are still warned about. To have as much renamed as possible, turn the setting off and give each warning the hint it asks for.
 
 `##OBFUSCATE_STRING_PARAMETERS arg_name`: Must be at the beginning of a line and before a function declaration. For all specified _string_ parameters, obfuscate the arguments when the function is called.
 

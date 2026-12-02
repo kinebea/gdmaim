@@ -16,6 +16,7 @@ static var c_strip : RegEx = null:
 
 var path : String
 var warnings : PackedStringArray # Of the last run()
+var lost_names : Array # Of the last run(): the names in values that no longer find their member, as [line, name]
 
 var _source_data : String
 var _data : String
@@ -29,7 +30,8 @@ func run(source_data : String, symbol_table : _SymbolTable) -> bool:
 	_source_data = source_data
 	_data = ""
 	warnings = []
-	
+	lost_names = []
+
 	if symbol_table.settings.exclude_resources:
 		_data = source_data
 		return true
@@ -247,6 +249,7 @@ func _check_name_value(property : String, value : String, line : int, symbol_tab
 	var name : String = _read_string(value)
 	var symbol : _SymbolTable._Symbol = symbol_table.find_global_symbol(name)
 	if symbol and symbol.get_name() != name:
+		lost_names.append([line, name])
 		var lock : String = _Settings.current.preprocessor_prefix + _PreprocessorHints.LOCK_SYMBOLS
 		warnings.append("GDMaim - %s:%d: \"%s\" is a name that gets renamed, but not in this value of %s, which %s() is given as the name at %s:%d. Add %s where it is declared to keep its name." % [path, line + 1, name, property, member[2], member[0], member[1] + 1, lock])
 

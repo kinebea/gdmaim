@@ -51,6 +51,17 @@ func lock_symbol_name(name : String) -> void:
 	_locked_symbols[name] = true
 
 
+## Gives a member back the name it is renamed from, as if it were locked, once obfuscate_symbols() has
+## renamed it. Whether it could: not when another member has been given that name
+func keep_name(name : String) -> bool:
+	var symbol : _Symbol = _global_symbols.get(name)
+	if !symbol or symbol.get_name() == name or _used_ids.has(name):
+		return false
+	lock_symbol_name(name)
+	rename_symbol(symbol, name)
+	return true
+
+
 func lock_symbol(symbol : _Symbol) -> void:
 	var lidx : int = _local_symbols.find(symbol)
 	if lidx != -1:

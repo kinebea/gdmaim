@@ -76,6 +76,7 @@ func _ready() -> void:
 		"export/names_by_pattern",
 		"export/names_by_variable",
 		"export/names_in_scenes",
+		"export/kept_names",
 		"export/checked_autoloads",
 	]
 	for case_name in cases:

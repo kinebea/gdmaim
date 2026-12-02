@@ -9,7 +9,7 @@ extends RefCounted
 var sa_probe : int = 1
 
 func run_case() -> String:
-	var renamed : bool = get("sa_probe") == null
+	var renamed : bool = !get_property_list().any(func(property : Dictionary) -> bool: return property.name == "sa_probe")
 	if renamed != OS.has_feature("renamed"):
 		return "names are renamed" if renamed else "names are not renamed"
 	var exported : String = FileAccess.get_file_as_string("res://cases/export/settings_applied.gd")

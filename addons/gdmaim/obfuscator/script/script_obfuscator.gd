@@ -20,6 +20,8 @@ const NAME_ARGUMENTS : Dictionary = {
 # The ones a Dictionary has as well, which only count for the script itself: get("name") or self.get("name"),
 # or for something else given a StringName: other.get(&"name")
 const NAME_ARGUMENTS_OF_SELF : PackedStringArray = ["get", "set"]
+# The ones a Callable has as well, which take what it is called with and not a name
+const CALLABLE_METHODS : PackedStringArray = ["call", "callv", "call_deferred"]
 # The ones a Signal has as well, which take what to connect to and not a name
 const SIGNAL_METHODS : PackedStringArray = ["connect", "disconnect", "is_connected"]
 # The keys of a dictionary whose value is a name: { "method": "my_method" }
@@ -49,6 +51,7 @@ var _symbol_table : _SymbolTable
 var _ast : _AST._ASTNode
 var _encoded_strings : Dictionary # The strings that get exported encoded, and whether a space has to go ahead of them
 var _plain_lines : Dictionary # The lines of source code whose strings a hint keeps from being encoded
+var _renamed_strings : Array # The strings renamed ahead of run(), as [token, its text before]
 
 func _init(path : String) -> void:
 	self.path = path
@@ -70,9 +73,37 @@ func run(features : PackedStringArray) -> bool:
 	
 	if tokenizer.is_static_typing_stripped():
 		_strip_static_typing()
-	
+
+	_rename_strings(features, true)
+
+	if _Settings.current.obfuscation_enabled and _Settings.current.shuffle_top_level:
+		_shuffle_toplevel()
+
+	_strip_code()
+
+	if _Settings.current.encode_strings:
+		_encode_strings()
+
+	return true
+
+
+## Renames the strings that hints have renamed, as run() does, so that find_unrenamed_names() and the like
+## see them as they get exported, until undo_string_renames(). Takes the output of parse()
+func rename_strings_ahead() -> void:
+	_renamed_strings = []
+	_rename_strings([], false)
+
+
+func undo_string_renames() -> void:
+	for renamed in _renamed_strings:
+		renamed[0].set_value(renamed[0].decorator + renamed[1])
+	_renamed_strings = []
+
+
+# The strings that hints rename, and with filter the functions that feature tags leave out as well
+func _rename_strings(features : PackedStringArray, filter : bool) -> void:
 	tokenizer.reset()
-	
+
 	var _str_processing : bool = false
 	var plain_strings : bool = false
 	while !tokenizer.is_eof():
@@ -108,21 +139,12 @@ func run(features : PackedStringArray) -> bool:
 		else:
 			_string_param_obfuscation(token, next_token)
 		
-		if !_Settings.current.feature_filters:
+		if !filter or !_Settings.current.feature_filters:
 			continue
-		
+
 		if prev_line and prev_line.has_hint(_PreprocessorHints.FEATURE_FUNC):
 			_func_feature_filter(token, line, prev_line.get_hint_args(_PreprocessorHints.FEATURE_FUNC), features)
-	
-	if _Settings.current.obfuscation_enabled and _Settings.current.shuffle_top_level:
-		_shuffle_toplevel()
-	
-	_strip_code()
-
-	if _Settings.current.encode_strings:
-		_encode_strings()
-
-	return true
+	_symbol_table.set_custom_seed(0)
 
 
 func generate_source_code() -> String:
@@ -468,11 +490,17 @@ func _string_obfuscation(token : _Token) -> void:
 			for x in range(candy, candy_holders.size(), 1):
 				tail += candy_holders[x]
 				
-			# prevent set_value from removing the first character if it's % instead of a quote "
-			token.set_value(token.decorator + tail)
+			_set_string(token, tail)
 			return
-			
-	token.set_value(_symbol_table.obfuscate_string_global(str))
+
+	_set_string(token, _symbol_table.obfuscate_string_global(str))
+
+
+# Takes the quote ahead of the text, so that set_value() does not take off the first character of a text
+# beginning with %, as it would the quote
+func _set_string(token : _Token, text : String) -> void:
+	_renamed_strings.append([token, token.get_value(false)])
+	token.set_value(token.decorator + text)
 
 
 func _string_param_obfuscation(token : _Token, next_token : _Token) -> void:
@@ -501,7 +529,7 @@ func _string_param_obfuscation(token : _Token, next_token : _Token) -> void:
 			continue
 		elif maybe_str_param and token.is_string_literal() and symbol.is_string_param(param):
 			var str : String = token.get_value(false)
-			token.set_value(_symbol_table.obfuscate_string_global(str))
+			_set_string(token, _symbol_table.obfuscate_string_global(str))
 		maybe_str_param = false
 
 
@@ -612,7 +640,7 @@ func collect_name_parameters() -> void:
 		# A parameter or a member given alone where a name is expected, as in get(property)
 		for at in range(body, function[1] - 1):
 			var argument : int = _find_name_argument(tokens, at)
-			if argument < 0 or argument + 1 >= function[1] or !tokens[argument].is_symbol() or tokens[argument - 1].is_punctuator(".") or !(tokens[argument + 1].is_punctuator(",") or tokens[argument + 1].is_punctuator(")")):
+			if argument < 0 or argument + 1 >= function[1] or !tokens[argument].is_symbol() or tokens[argument - 1].is_punctuator(".") or !(tokens[argument + 1].is_punctuator(",") or tokens[argument + 1].is_punctuator(")")) or _may_call_a_callable(tokens, at):
 				continue
 			if parameters.has(tokens[argument].get_value()):
 				_symbol_table.add_name_parameter(name.symbol, parameters[tokens[argument].get_value()], tokens[argument].get_value(), tokens[at].get_value(), true)
@@ -787,8 +815,9 @@ func find_names_given_by_variable() -> Array:
 			var at : int = _find_written_name(tokens, i)
 			if at >= 0:
 				written[at] = true
-			# What a Signal connects to is not a name: some_signal.connect(_on_some_signal)
-			elif !given and !(SIGNAL_METHODS.has(token.get_value()) and i > 0 and tokens[i - 1].is_punctuator(".")):
+			# What a Signal connects to is not a name: some_signal.connect(_on_some_signal), nor what a
+			# Callable is called with
+			elif !given and !(SIGNAL_METHODS.has(token.get_value()) and i > 0 and tokens[i - 1].is_punctuator(".")) and !_may_call_a_callable(tokens, i):
 				given = token.get_value()
 	return found
 
@@ -849,6 +878,14 @@ func _find_name_argument(tokens : Array[_Token], i : int) -> int:
 	if of_other and tokens[i - 2].is_symbol() and tokens[i - 2].symbol and _SymbolTable._is_dictionary_type(tokens[i - 2].symbol.get_root().type):
 		return -1
 	return at
+
+
+# Whether the token is call() or the like of something that may be a Callable, as in callback.call(value),
+# whose arguments are no names, and not of the script itself or of something declared to be of a class
+func _may_call_a_callable(tokens : Array[_Token], i : int) -> bool:
+	if !CALLABLE_METHODS.has(tokens[i].get_value()) or i < 2 or !tokens[i - 1].is_punctuator("."):
+		return false
+	return !tokens[i - 2].is_literal("self") and !_is_of_class(tokens[i - 2])
 
 
 # Whether the token is a symbol declared to be of a class, of a script or of the engine, or an autoload,
