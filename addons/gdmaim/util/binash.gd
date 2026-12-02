@@ -24,16 +24,19 @@ class _Formo extends ResourceFormatLoader:
 		]
 
 	var _pathor : String = ""
+	# The paths of the files that Rename Files gave other ones, by their new path, which do not exist yet:
+	# what is loaded from a new path comes from the file of the source, and keeps the new path
+	var renamed : Dictionary = {}
 
 	func _exists(path: String) -> bool:
 		return true
 
 	func _get_recognized_extensions() -> PackedStringArray:
-		return ["tscn", "scn", "gd", "cs"]
+		return ["tscn", "scn", "gd", "cs", "tres", "gdshader"]
 
 	func _recognize_path(path: String, _type: StringName) -> bool:
 		var exto : String = path.get_extension()
-		return path != _pathor and (exto in SCBOYS or exto in PESCEN)
+		return path != _pathor and (exto in SCBOYS or exto in PESCEN or renamed.has(path))
 
 	func _handles_type(type: StringName) -> bool:
 		return true
@@ -46,6 +49,14 @@ class _Formo extends ResourceFormatLoader:
 	func _load(path: String, original_path: String, use_sub_threads: bool, cache_mode: int) -> Variant:
 		if path == _pathor:
 			return null
+
+		if renamed.has(path) and !(path.get_extension() in SCBOYS or path.get_extension() in PESCEN):
+			if !_buffer.has(path):
+				var resource : Resource = ResourceLoader.load(renamed[path], "", ResourceLoader.CACHE_MODE_IGNORE)
+				if resource:
+					resource.set_path_cache(path)
+				_buffer[path] = resource
+			return _buffer[path]
 
 		if !_buffer.has(path):
 			_buffer[path] = _get_cryptor() if path.get_extension() in SCBOYS else PackedScene.new()

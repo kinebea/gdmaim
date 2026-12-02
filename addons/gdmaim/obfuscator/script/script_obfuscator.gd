@@ -1458,6 +1458,23 @@ func _get_string_text(written : String):
 	return "".join(text)
 
 
+## The strings that are paths of files, or the beginning of one: those with res:// or uid://, and those that
+## preload() or extends are given, which may be relative to the script. Each one as [the token, line of
+## source, whether it is relative]
+func find_path_strings() -> Array:
+	var tokens : Array[_Token] = _get_code_tokens()
+	var found : Array = []
+	for i in tokens.size():
+		if !tokens[i].is_string_literal():
+			continue
+		var text : String = tokens[i].get_value(false)
+		if text.contains("res://") or text.begins_with("uid://"):
+			found.append([tokens[i], tokens[i].source_line, false])
+		elif !text.is_empty() and !text.contains("://") and i >= 1 and ((i >= 2 and tokens[i - 1].is_punctuator("(") and tokens[i - 2].is_keyword("preload")) or tokens[i - 1].is_keyword("extends")):
+			found.append([tokens[i], tokens[i].source_line, true])
+	return found
+
+
 func _is_exclude_required(src : String) -> bool:
 	var _str : String = "{0}{1}".format([_Settings.current.preprocessor_prefix, _PreprocessorHints.EXCLUDE_HINT])
 	var x : int = src.find(_str)

@@ -15,7 +15,8 @@ func run_case() -> String:
 	var exported : String = FileAccess.get_file_as_string("res://cases/export/settings_applied.gd")
 	if OS.has_feature("binary"):
 		# GDMaim exports binary tokens itself, which leaves no text to look at
-		if !exported.is_empty() or !FileAccess.file_exists("res://cases/export/settings_applied.gdc"):
+		# Next to the path the script is loaded by, which Rename Files may have changed
+		if !exported.is_empty() or !FileAccess.file_exists(get_script().resource_path + "c"):
 			return "the script is not exported as binary tokens"
 		return "ok" if sa_probe == 1 else "sa_probe"
 	if exported.is_empty() and OS.has_feature("postprocessed"):

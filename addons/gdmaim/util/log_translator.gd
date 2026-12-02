@@ -44,6 +44,11 @@ static func translate(text : String, source_map : Dictionary) -> String:
 	var scripts : Dictionary = source_map.get("scripts", {})
 	var names : Dictionary = source_map.get("symbols", {}).get("export", {})
 
+	# The paths of the files that got other ones, by which the source map knows the scripts
+	var files : Dictionary = source_map.get("files", {})
+	for source : String in files:
+		text = text.replace(files[source], source)
+
 	# The lines, which count from zero in the mappings
 	var where := RegEx.create_from_string(SCRIPT_LINE)
 	var parts : PackedStringArray = []

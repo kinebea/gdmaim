@@ -1,0 +1,10 @@
+[gd_scene load_steps=3 format=3]
+
+[ext_resource type="Script" path="res://cases/files/data/fr_scene.gd" id="1"]
+[ext_resource type="PackedScene" uid="uid://bgdmfrchild01" path="res://cases/files/data/fr_child.tscn" id="2"]
+
+[node name="Scene" type="Node"]
+script = ExtResource("1")
+fr_next = "res://cases/files/data/fr_other.tscn"
+
+[node name="Child" parent="." instance=ExtResource("2")]

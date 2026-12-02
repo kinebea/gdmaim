@@ -12,6 +12,7 @@ const _SymbolTable := preload("obfuscator/symbol_table.gd")
 const _Tokenizer := preload("obfuscator/script/tokenizer/tokenizer.gd")
 const _Token := preload("obfuscator/script/tokenizer/token.gd")
 const _Binash = preload("util/binash.gd")
+const _FileRenamer := preload("obfuscator/file_renamer.gd")
 
 const SOURCE_MAP_EXT : String = ".gd.map"
 const GODOT_CLASS_CACHE_FILE : String = "global_script_class_cache.cfg"
@@ -37,6 +38,7 @@ var _godot_files : _GodotFiles
 var _compiler
 var _compress_mode : int
 var _binash : _Binash
+var _renamer : _FileRenamer # Of the files that get other paths, null when none do
 
 #region addon_path
 static var _addon_path : String = "res://addons/gdmaim/"
@@ -238,6 +240,10 @@ func _export_begin(features : PackedStringArray, is_debug : bool, path : String,
 		if settings.keep_warned_names:
 			_keep_warned_names()
 		_warn_keys_read_as_members()
+	_renamer = null
+	# Resources left as they are would still name the files by their old paths
+	if settings.obfuscation_enabled and settings.rename_files and !settings.exclude_resources:
+		_rename_files()
 
 	var named_enums : bool = true
 	# A key of an enum turns into a whole number, which such a project does not take where the enum is expected
@@ -274,9 +280,17 @@ func _export_begin(features : PackedStringArray, is_debug : bool, path : String,
 			class_data.class = StringName(_class_symbols[class_data.class].get_name())
 		if _class_symbols.has(class_data.base):
 			class_data.base = StringName(_class_symbols[class_data.base].get_name())
+		if _renamer:
+			class_data.path = _renamer.get_path(class_data.path)
 	class_cache.set_value("", "list", classes)
 	_godot_files.edit(class_cache_path, class_cache_src, class_cache.encode_to_text().to_utf8_buffer())
-	
+
+	# The uids lead to the files where they now are
+	var uid_cache_path : String = _godot_data_path("uid_cache.bin")
+	if _renamer and FileAccess.file_exists(uid_cache_path):
+		var uid_cache_src : PackedByteArray = FileAccess.get_file_as_bytes(uid_cache_path)
+		_godot_files.edit(uid_cache_path, uid_cache_src, _renamer.rename_uid_cache(uid_cache_src))
+
 	# Apply changes made to Godot's internal export files
 	_godot_files.flush()
 	
@@ -309,6 +323,7 @@ func _export_end() -> void:
 	_res_obfuscators.clear()
 	_Logger.clear_all()
 	_binash = null
+	_renamer = null
 
 	if is_instance_valid(settings):
 		settings.custom_token_regex_buffer.clear()
@@ -334,6 +349,8 @@ func _save_source_map() -> void:
 		"symbols": { "source": {}, "export": {}, },
 		"scripts": {},
 		"resources": {},
+		# The path each file got, by its path in the source, for those that got another
+		"files": _renamer.get_paths() if _renamer else {},
 	}
 	for symbol : _SymbolTable._Symbol in _symbols._global_symbols.values() + _symbols._local_symbols:
 		source_map["symbols"]["source"][symbol.get_source_name()] = symbol.get_name()
@@ -411,8 +428,13 @@ func _verify_scripts() -> void:
 		if !found:
 			continue
 		var message : String = lines[i].trim_prefix("SCRIPT ERROR: ").trim_prefix("Parse Error: ").trim_prefix("Compile Error: ")
-		errors.append({ "path": found.get_string(1), "line": found.get_string(2).to_int(), "message": message })
-		with_errors[found.get_string(1)] = true
+		# The paths of the source, for files that got other ones
+		var path : String = _renamer.get_source(found.get_string(1)) if _renamer else found.get_string(1)
+		if _renamer:
+			for renamed : String in _renamer.get_paths().values():
+				message = message.replace(renamed, _renamer.get_source(renamed))
+		errors.append({ "path": path, "line": found.get_string(2).to_int(), "message": message })
+		with_errors[path] = true
 	
 	# A script may only fail for needing one that does not compile, which is nothing to look into
 	var failed : Dictionary
@@ -525,6 +547,8 @@ func _export_file(path : String, type : String, features : PackedStringArray) ->
 		return
 
 	var ext : String = path.get_extension()
+	# The path it is exported under, which Rename Files may have changed
+	var target : String = _renamer.get_path(path) if _renamer else path
 	if ext == "ico":
 		skip() #HACK
 		add_file(path, FileAccess.get_file_as_bytes(path), true) #HACK
@@ -538,12 +562,15 @@ func _export_file(path : String, type : String, features : PackedStringArray) ->
 			var bytes : PackedByteArray = _binash.get_bytes_from_text(data, ext, settings.export_mode == settings._ExportMode.COMPRESSED, path)
 
 			if bytes.size() > 0:
-				add_file(path.trim_suffix(ext) + ext.trim_prefix("t"), bytes, true)
+				if target == path:
+					add_file(path.trim_suffix(ext) + ext.trim_prefix("t"), bytes, true)
+				else:
+					_add_remapped_file(target, target.trim_suffix(ext) + ext.trim_prefix("t"), bytes)
 				return
 
 			printerr("[GDMaim] convertion error for: ", path)
 
-		add_file(path, data.to_utf8_buffer(), false)
+		add_file(target, data.to_utf8_buffer(), false)
 
 	elif ext == "res" or ext == "scn":
 		if settings.obfuscate_export_vars or ext == "scn" or _src_obfuscators.has(str(path,":",0)):
@@ -575,22 +602,31 @@ func _export_file(path : String, type : String, features : PackedStringArray) ->
 				
 	elif ext == "gd":
 		var code : String = _obfuscate_script(path)
-		var bytes : PackedByteArray
-		if _compiler:
-			path += "c" # convert .gd to .gdc
-			bytes = _compiler.compile_from_string(code, _compress_mode)
-		else:
-			bytes = code.to_utf8_buffer()
 		skip()
-		add_file(path, bytes, _compiler != null)
+		if !_compiler:
+			add_file(target, code.to_utf8_buffer(), false)
+		elif target == path:
+			add_file(path + "c", _compiler.compile_from_string(code, _compress_mode), true) # convert .gd to .gdc
+		else:
+			_add_remapped_file(target, target + "c", _compiler.compile_from_string(code, _compress_mode))
 		_exported_script_count += 1
 
 	else:
 		var data : String = strip(path)
 		if data.is_empty():
+			if target != path:
+				skip()
+				add_file(target, FileAccess.get_file_as_bytes(path), false)
 			return
 		skip()
-		add_file(path, data.to_utf8_buffer(), false)
+		add_file(target, data.to_utf8_buffer(), false)
+
+
+# Adds a file that gets another extension than the one it is loaded by, as a script turned into binary
+# tokens, with a remap file at its path that leads to it, the way Godot does for a file it converts
+func _add_remapped_file(path : String, file : String, bytes : PackedByteArray) -> void:
+	add_file(file, bytes, false)
+	add_file(path + ".remap", ("[remap]\n\npath=\"%s\"\n" % file).to_utf8_buffer(), false)
 
 
 # Files the preset's exclude filter keeps out of the export, matched as Godot matches them.
@@ -841,6 +877,90 @@ func _keep_warned_names() -> void:
 			print("GDMaim - %s:%d: \"%s\" keeps its name, as this would no longer find it once renamed." % [kept[name][0], kept[name][1] + 1, name])
 
 
+# Gives the scripts, scenes and resources saved as text other paths, see Rename Files, and puts them in
+# place of the old ones in the strings of the scripts. Scenes and resources get theirs as they are exported.
+func _rename_files() -> void:
+	var excluded : PackedStringArray = get_export_preset().get_exclude_filter().split(",", false)
+	var files : PackedStringArray
+	for ext in _FileRenamer.RENAMED_EXTENSIONS:
+		for path in _get_files("res://", "." + ext):
+			if !path.begins_with(_addon_path) and !_is_excluded(path, excluded):
+				files.append(path)
+	_renamer = _FileRenamer.new(files)
+
+	# What the project settings name, like the autoloads, the main scene or a theme, which goes without saying
+	_renamer.keep_named_in("res://project.godot", FileAccess.get_file_as_string("res://project.godot"), true)
+	for path : String in _autoloads:
+		_renamer.keep(path)
+
+	# The data files, which may name files by their paths
+	for ext in _FileRenamer.DATA_EXTENSIONS:
+		for path in _get_files("res://", "." + ext):
+			if path.begins_with(_addon_path) or path.begins_with("res://export_presets.cfg") or _is_excluded(path, excluded):
+				continue
+			var file : FileAccess = FileAccess.open(path, FileAccess.READ)
+			if file and file.get_length() <= 1 << 22:
+				_renamer.keep_named_in(path, file.get_as_text())
+
+	# The values of scenes and resources which are not the path of a file, but may begin some
+	for path in files:
+		if path.get_extension() in ["tscn", "tres"]:
+			var text : String = FileAccess.get_file_as_string(path)
+			for found in _FileRenamer.c_quoted.search_all(text):
+				var named : String = found.get_string(1)
+				if named.begins_with("res://") and !_renamer.is_renamed_file(named):
+					_renamer.keep_built(path, text.count("\n", 0, found.get_start()) if found.get_start() > 0 else 0, named)
+
+	# The strings of the scripts: a path of a file is replaced, anything else that names one keeps it
+	var replaced : Array # As [the token, the path it names]
+	for obfuscator : _ScriptObfuscator in _src_obfuscators.values():
+		var file : String = obfuscator.path if obfuscator.path.ends_with(".gd") else obfuscator.path.substr(0, obfuscator.path.rfind(":"))
+		for found in obfuscator.find_path_strings():
+			var text : String = found[0].get_value(false)
+			if found[2]:
+				# Relative to the script, which may get a path in another folder
+				replaced.append([found[0], file.get_base_dir().path_join(text).simplify_path()])
+			elif _renamer.is_renamed_file(text):
+				replaced.append([found[0], text])
+			elif text.begins_with("uid://"):
+				# Since Godot 4.7, the uid cache of an export holds the paths of the source, so the uid gives way
+				# to the path of its file
+				var id : int = ResourceUID.text_to_id(text)
+				if ResourceUID.has_id(id) and _renamer.is_renamed_file(ResourceUID.get_id_path(id)):
+					replaced.append([found[0], ResourceUID.get_id_path(id)])
+			else:
+				for named in _FileRenamer.c_unquoted.search_all(text):
+					_renamer.keep_named(file, found[1], named.get_string())
+
+	# Since Godot 4.7, an export only keeps the classes of the scripts it finds by the paths of the source
+	if Engine.get_version_info().hex >= 0x040700:
+		var classes : int = 0
+		for class_data : Dictionary in ProjectSettings.get_global_class_list():
+			if _renamer.is_renamed_file(class_data.path):
+				_renamer.keep(class_data.path)
+				classes += 1
+		if classes > 0:
+			print("GDMaim - The %d scripts with a class_name keep their paths, as Godot exports only the classes of the paths of the source since 4.7." % classes)
+
+	# The folders whose scripts have their own rules for warnings, as res://addons, which leaves the warnings
+	# of addons out, and which a script would no longer go by in another folder
+	var folders : PackedStringArray
+	var rules : Variant = ProjectSettings.get_setting("debug/gdscript/warnings/directory_rules", null)
+	if rules is Dictionary:
+		for folder : Variant in rules:
+			folders.append(str(folder).trim_suffix("/"))
+	elif ProjectSettings.get_setting("debug/gdscript/warnings/exclude_addons", true):
+		folders.append("res://addons")
+
+	_renamer.assign(_symbols._seed, settings.symbol_prefix, folders)
+	# Converting a scene or a resource to binary loads what it depends on, which is not yet at its new path
+	_binash.formo.renamed = _renamer.get_sources()
+	for found in replaced:
+		found[0].set_value(found[0].decorator + _renamer.get_path(found[1]))
+	for message in _renamer.get_messages():
+		print(message)
+
+
 # Makes the script print the name of the source map as soon as it enters the tree
 func _inject_source_map_name(obfuscator : _ScriptObfuscator) -> void:
 	var injection_code : String = 'print("GDMaim - Source map \'' + _source_map_filename + '\'\\n");'
@@ -935,7 +1055,9 @@ func _obfuscate_resource(path : String, source_data : String) -> String:
 	obfuscator.run(source_data, _symbols)
 	for warning in obfuscator.warnings:
 		push_warning(warning)
-	
+	if _renamer:
+		obfuscator.set_data(_renamer.rename_in(obfuscator.get_data()))
+
 	var data : String = obfuscator.get_data()
 	if codes.size() > 0:
 		# Each script takes the place of the one it was made from

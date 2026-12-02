@@ -1,0 +1,207 @@
+extends RefCounted
+
+## Gives the scripts, scenes and resources of the project other paths, all in res:// or in the folder their
+## warnings go by, as res://addons, and puts those in place of the old ones where they are written out. A
+## file keeps its path when something may find it by one that is not written out where GDMaim can replace
+## it: built from a string, as in "res://levels/" + name, or named by the project settings or a data file.
+
+## The files that get other paths
+const RENAMED_EXTENSIONS : PackedStringArray = ["gd", "tscn", "tres", "gdshader"]
+## The files read for the paths they name, which keep their paths
+const DATA_EXTENSIONS : PackedStringArray = ["json", "cfg", "ini", "txt", "csv", "xml", "yaml", "yml", "import"]
+const CHARACTERS : String = "abcdefghijklmnopqrstuvwxyz0123456789"
+const NAME_LENGTH : int = 16
+
+static var c_quoted : RegEx = null:
+	get:
+		if null == c_quoted:
+			c_quoted = RegEx.create_from_string("\"((?:res|uid)://[^\"]*)\"")
+		return c_quoted
+
+static var c_unquoted : RegEx = null:
+	get:
+		if null == c_unquoted:
+			c_unquoted = RegEx.create_from_string("(?:res|uid)://[^\"'\\s,;)\\]}<>]*")
+		return c_unquoted
+
+static var c_uid_attribute : RegEx = null:
+	get:
+		if null == c_uid_attribute:
+			c_uid_attribute = RegEx.create_from_string(" uid=\"uid://[^\"]*\"")
+		return c_uid_attribute
+
+var _files : Dictionary # The files that may get another path, by their path
+var _kept : Dictionary # The files that keep their path, by their path
+var _paths : Dictionary # The new path of each file that gets one, by its path
+var _sources : Dictionary # The path of each file that got another, by its new path
+var _named : Array # The paths that something names, as [where, line, path]
+var _built : Dictionary # The beginnings of paths that are built, as [where, line] of the first, by the beginning
+
+
+func _init(files : PackedStringArray) -> void:
+	for path in files:
+		_files[path] = true
+
+
+func is_renamed_file(path : String) -> bool:
+	return _files.has(path)
+
+
+## Keeps the path of the file, for something that finds it by that path which cannot be replaced
+func keep(path : String) -> void:
+	if _files.has(path):
+		_kept[path] = true
+
+
+## The path, written where it cannot be replaced, which finds the file of that path, or the files whose
+## path begins with it, as in "res://levels/" + name. A uid stands for the path of its file
+func keep_named(where : String, line : int, path : String, quiet : bool = false) -> void:
+	if path.begins_with("uid://"):
+		var id : int = ResourceUID.text_to_id(path)
+		path = ResourceUID.get_id_path(id) if ResourceUID.has_id(id) else ""
+	if _files.has(path):
+		if !_kept.has(path) and !quiet:
+			_named.append([where, line, path])
+		_kept[path] = true
+	elif path:
+		keep_built(where, line, path)
+
+
+## The beginning of paths that are built, as in "res://levels/" + name or "res://levels/%d.tscn", which keeps
+## the path of every file whose path begins with it. Too short a beginning, as "res://" alone, is let go
+func keep_built(where : String, line : int, path : String) -> void:
+	for mark in ["%", "{", "*"]:
+		if path.contains(mark):
+			path = path.substr(0, path.find(mark))
+	if path.length() <= "res://".length() or !path.begins_with("res://") or _built.has(path):
+		return
+	_built[path] = [where, line]
+
+
+## Keeps the paths that the text names, as a data file does
+func keep_named_in(where : String, text : String, quiet : bool = false) -> void:
+	for found in c_unquoted.search_all(text):
+		var at : int = found.get_start()
+		keep_named(where, text.count("\n", 0, at) if at > 0 else 0, found.get_string(), quiet)
+
+
+## Decides on the new paths. Takes a seed and a prefix for the names, and the folders a file has to stay
+## in, as those the warnings of scripts go by: a file in one of them, or in a folder in it, gets a path in
+## that folder, and any other one a path in res://
+func assign(seed : int, prefix : String, folders : PackedStringArray = []) -> void:
+	for beginning : String in _built:
+		for path : String in _files:
+			if path.begins_with(beginning):
+				_kept[path] = true
+
+	var taken : Dictionary
+	for path : String in _files:
+		taken[path.to_lower()] = true
+	var paths : PackedStringArray = _files.keys()
+	paths.sort()
+	for path in paths:
+		if _kept.has(path):
+			continue
+		var folder : String = "res:/"
+		for kept_in : String in folders:
+			if path.begins_with(kept_in + "/") and kept_in.length() > folder.length():
+				folder = kept_in
+		var random := RandomNumberGenerator.new()
+		random.seed = hash(path) + seed
+		var new_path : String
+		while !new_path or taken.has(new_path.to_lower()):
+			var name : String = prefix
+			for i in NAME_LENGTH:
+				name += CHARACTERS[random.randi() % CHARACTERS.length()]
+			new_path = folder + "/" + name + "." + path.get_extension()
+		taken[new_path.to_lower()] = true
+		_paths[path] = new_path
+		_sources[new_path] = path
+
+
+## What the export prints about the files that keep their paths
+func get_messages() -> PackedStringArray:
+	var messages : PackedStringArray
+	for named in _named:
+		messages.append("GDMaim - %s:%d: \"%s\" keeps its path, as this names it." % [named[0], named[1] + 1, named[2]])
+	for beginning : String in _built:
+		var count : int = 0
+		for path : String in _files:
+			if path.begins_with(beginning):
+				count += 1
+		if count == 0:
+			continue
+		var files : String = "of a file, which keeps its path" if count == 1 else "of %d files, which keep their paths" % count
+		messages.append("GDMaim - %s:%d: \"%s\" may begin the path %s." % [_built[beginning][0], _built[beginning][1] + 1, beginning, files])
+	return messages
+
+
+## The path the file gets, which is its own if it keeps it
+func get_path(path : String) -> String:
+	return _paths.get(path, path)
+
+
+## The path of the source of the file that got the given one, which is the same if it kept it
+func get_source(path : String) -> String:
+	return _sources.get(path, path)
+
+
+## The new path of each file that got one, by its path
+func get_paths() -> Dictionary:
+	return _paths
+
+
+## The path of each file that got another, by its new path
+func get_sources() -> Dictionary:
+	return _sources
+
+
+## The text of a scene or a resource with the new paths in place of the old ones, where they are quoted
+func rename_in(text : String) -> String:
+	if _paths.is_empty():
+		return text
+	var parts : PackedStringArray
+	var at : int = 0
+	for found in c_quoted.search_all(text):
+		var path : String = found.get_string(1)
+		if !_paths.has(path):
+			continue
+		parts.append(text.substr(at, found.get_start(1) - at))
+		parts.append(_paths[path])
+		at = found.get_end(1)
+	parts.append(text.substr(at))
+	text = "".join(parts)
+
+	# A uid next to a new path would lead to the old one: since Godot 4.7, the uid cache of an export holds the
+	# paths of the source. Without it, the path is what the file is found by
+	var lines : PackedStringArray = text.split("\n")
+	for i in lines.size():
+		if lines[i].begins_with("[ext_resource") and lines[i].contains(" uid=\"uid://"):
+			var path : String = lines[i].get_slice(" path=\"", 1).get_slice("\"", 0)
+			if _sources.has(path):
+				lines[i] = c_uid_attribute.sub(lines[i], "")
+	return "\n".join(lines)
+
+
+## The uid cache of Godot with the new paths. Holds the number of uids, then each uid with its path
+func rename_uid_cache(data : PackedByteArray) -> PackedByteArray:
+	if data.size() < 4:
+		return data
+	var out := StreamPeerBuffer.new()
+	var input := StreamPeerBuffer.new()
+	input.data_array = data
+	var count : int = input.get_u32()
+	out.put_u32(count)
+	for i in count:
+		if input.get_position() + 12 > data.size():
+			return data
+		var id : int = input.get_u64()
+		var size : int = input.get_u32()
+		if input.get_position() + size > data.size():
+			return data
+		var path : String = input.get_data(size)[1].get_string_from_utf8()
+		var bytes : PackedByteArray = get_path(path).to_utf8_buffer()
+		out.put_u64(id)
+		out.put_u32(bytes.size())
+		out.put_data(bytes)
+	return out.data_array

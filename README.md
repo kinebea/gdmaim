@@ -83,6 +83,28 @@ To configure this plugin, open the GDMaim dock on the bottom left, right next to
 
 `Keep Warned Names`: If enabled, which it is by default, a member keeps its name when GDMaim finds something that would no longer find it once renamed, like `get("speed")`, instead of warning about it. See [Preprocessor hints](#preprocessor-hints) for what it looks for. The export prints each name it keeps.
 
+`Rename Files`: If enabled, which it is by default, the scripts, scenes and resources saved as text (`.gd`, `.tscn`, `.tres`, `.gdshader`) are exported under random names, all in `res://`, so that neither their names nor the folders they are in tell what they are. Those of addons stay in `res://addons`, where Godot leaves out the warnings of their scripts, and so do those of any other folder that the project settings give rules for warnings (`Directory Rules`): `res://enemies/goblin/goblin.tscn` becomes `res://__k8qz3m0fhs2la7xe.tscn`. The paths that name them are changed along with them:
+
+- in scripts, strings that are the path of such a file, as in `preload("res://enemies/goblin/goblin.tscn")` or `load("res://ui/menu.tscn")`, and a path that `preload()` or `extends` is given relative to the script, as in `preload("goblin.gd")`
+- in scenes and resources, the files they use, and a string that is the path of such a file, as an `@export_file` set in a scene
+- a uid that a script gives or that a scene names a file with, which gives way to the path, the scripts with a `class_name`, and the source map, which leads a log back to the paths of the source
+
+A file keeps its path when GDMaim cannot change all that finds it by that path:
+
+- the project settings name it, as an autoload, the main scene or a theme
+- a data file names it (`.json`, `.cfg`, `.ini`, `.txt`, `.csv`, `.xml`, `.yaml`, `.import`)
+- a script builds its path: every file whose path begins with a string that is put together with something else keeps its path, as with `"res://levels/" + name` or `"res://levels/level_%d.tscn" % number`. A string that is no more than `res://` is not followed.
+- with Godot 4.7 and later, the script has a `class_name`: an export of those versions keeps the classes of the scripts it finds by the paths of the source alone. The names of the classes still get renamed.
+
+The export prints each file a data file names, and each beginning of paths that keeps some, with the number of files it keeps:
+
+```
+GDMaim - res://world/level_loader.gd:12: "res://levels/level_" may begin the path of 14 files, which keep their paths.
+GDMaim - res://data/items.json:40: "res://items/sword.tres" keeps its path, as this names it.
+```
+
+A path that is built some other way, as from a list of folders that `DirAccess` reads, finds nothing once the files have other paths: such files have to be named in a data file, or the setting turned off. Images, sounds and other imported files keep their paths, and so do scenes and resources saved as binary files (`.scn`, `.res`), which find the files they use by their uids. Without `Enable Obfuscation`, or with `Exclude Resources`, no file gets another path.
+
 `Shuffle Top-Level Declarations`: Shuffles the line positions of top-level declarations, such as variables, functions and classes.
 
 `Inline Constants`: If enabled, the value of a constant is put where its name is used, so that nothing tells any more that those places have to do with each other.
@@ -753,8 +775,8 @@ Huge file sizes are usually caused by embedded resources, some of which take up 
 ## Roadmap [↑](#table-of-contents)
 
 - [ ] Filename obfuscation
-	- [ ] Scripts
-	- [ ] Created resources
+	- [x] Scripts
+	- [x] Created resources, saved as text
 	- [ ] Imported resources
 - [x] Converting text resources to binary: Requires obfuscation of binary files or a conversion tool.
 
