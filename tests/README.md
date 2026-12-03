@@ -58,7 +58,7 @@ their default value.
 | Configuration | What it exports with |
 | --- | --- |
 | `plain` | No GDMaim at all (feature tag `no_gdmaim`). A case that fails here is wrong itself. |
-| `default` | The settings GDMaim starts out with. The names that would no longer be found once renamed keep their names, see `export/kept_names.gd`, and the export says which. The scripts, scenes and resources get other paths, see `files/renamed_files.gd`, and the export names the files that keep theirs. |
+| `default` | The settings GDMaim starts out with. The names that would no longer be found once renamed keep their names, see `export/kept_names.gd`, and the export says which. The scripts, scenes and resources get other paths, see `files/renamed_files.gd`, as do the files Godot imports, see `files/renamed_imports.gd`, and the export names the files that keep theirs. |
 | `warn_names` | The same with Keep Warned Names turned off: the export has to warn about the strings of `export/names_in_strings.gd` and the like that name something which gets renamed, and about those alone. |
 | `other_seed` | The same with another seed, which names and shuffles everything differently. |
 | `strip_typing` | Strip Static Typing turned on. |

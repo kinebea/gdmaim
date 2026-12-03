@@ -92,8 +92,9 @@ To configure this plugin, open the GDMaim dock on the bottom left, right next to
 A file keeps its path when GDMaim cannot change all that finds it by that path:
 
 - the project settings name it, as an autoload, the main scene or a theme
-- a data file names it (`.json`, `.cfg`, `.ini`, `.txt`, `.csv`, `.xml`, `.yaml`, `.import`)
-- a script builds its path: every file whose path begins with a string that is put together with something else keeps its path, as with `"res://levels/" + name` or `"res://levels/level_%d.tscn" % number`. A string that is no more than `res://` is not followed.
+- a data file names it (`.json`, `.cfg`, `.ini`, `.txt`, `.csv`, `.xml`, `.yaml`), or the settings of an import do, as the fallbacks of a font
+- a script builds its path: every file whose path begins with a string that is put together with something else keeps its path, as with `"res://levels/" + name` or `"res://levels/level_%d.tscn" % number`. The same goes for a string that names a folder, as in `DirAccess.open("res://levels")`. A string that is no more than `res://` is not followed.
+- a script has a string that is the name of a file of its folder, as `"layer_visible.png"`, or the end of its path, as `"icons/layer_visible.png"`: such a name may be put together with the folder of another file, as in `texture.resource_path.get_base_dir().path_join("layer_visible.png")`, so every file of that folder keeps its path
 - with Godot 4.7 and later, the script has a `class_name`: an export of those versions keeps the classes of the scripts it finds by the paths of the source alone. The names of the classes still get renamed.
 
 The export prints each file a data file names, and each beginning of paths that keeps some, with the number of files it keeps:
@@ -101,9 +102,22 @@ The export prints each file a data file names, and each beginning of paths that 
 ```
 GDMaim - res://world/level_loader.gd:12: "res://levels/level_" may begin the path of 14 files, which keep their paths.
 GDMaim - res://data/items.json:40: "res://items/sword.tres" keeps its path, as this names it.
+GDMaim - res://ui/layer_button.gd:180: "layer_visible.png" is the name of a file of res://assets/graphics/layers, whose 9 files keep their paths.
 ```
 
-A path that is built some other way, as from a list of folders that `DirAccess` reads, finds nothing once the files have other paths: such files have to be named in a data file, or the setting turned off. Images, sounds and other imported files keep their paths, and so do scenes and resources saved as binary files (`.scn`, `.res`), which find the files they use by their uids. Without `Enable Obfuscation`, or with `Exclude Resources`, no file gets another path.
+A path that is built some other way, as from a list of folders that `DirAccess` reads, finds nothing once the files have other paths: such files have to be named in a data file, or the setting turned off. So does a script that works with the name of a file, as in `path.get_file().get_basename()`, which gets the random name. Scenes and resources saved as binary files (`.scn`, `.res`) keep their paths. Without `Enable Obfuscation`, or with `Exclude Resources`, no file gets another path.
+
+`Rename Imported Files`: If enabled, which it is by default, `Rename Files` goes for the files Godot imports as well, as images, sounds, fonts and models: `res://enemies/goblin/goblin.png` becomes `res://__q0zr81mxw2cy5nfa.png`, and the file Godot imported it to, which has its name too, as `goblin.png-0f3a….ctex`, gets a random name in the same way. What names such a file by its path is changed as described above, and it keeps its path for the same reasons, and for two more:
+
+- an imported file uses it, as a model the images next to it, or an image put together from others: what Godot imported names it where GDMaim cannot change it
+- a scene, a resource or a script names the file it was imported to, as a `load_path` in `res://.godot/imported`
+
+```
+GDMaim - res://models/goblin.glb:1: "res://models/goblin_skin.png" keeps its path, as this names it.
+GDMaim - res://ui/menu.tscn:9: "res://ui/logo.png" keeps its path, as this names the file it was imported to.
+```
+
+A file imported to files of its own, as a CSV file to its translations, and one that is kept as it is (`Keep File`), are exported the way Godot does.
 
 `Shuffle Top-Level Declarations`: Shuffles the line positions of top-level declarations, such as variables, functions and classes.
 
@@ -777,7 +791,7 @@ Huge file sizes are usually caused by embedded resources, some of which take up 
 - [ ] Filename obfuscation
 	- [x] Scripts
 	- [x] Created resources, saved as text
-	- [ ] Imported resources
+	- [x] Imported resources
 - [x] Converting text resources to binary: Requires obfuscation of binary files or a conversion tool.
 
 ## License [↑](#table-of-contents)

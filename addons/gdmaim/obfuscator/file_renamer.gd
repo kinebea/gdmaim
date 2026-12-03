@@ -5,10 +5,10 @@ extends RefCounted
 ## file keeps its path when something may find it by one that is not written out where GDMaim can replace
 ## it: built from a string, as in "res://levels/" + name, or named by the project settings or a data file.
 
-## The files that get other paths
+## The files that get other paths, next to those that Godot imports
 const RENAMED_EXTENSIONS : PackedStringArray = ["gd", "tscn", "tres", "gdshader"]
 ## The files read for the paths they name, which keep their paths
-const DATA_EXTENSIONS : PackedStringArray = ["json", "cfg", "ini", "txt", "csv", "xml", "yaml", "yml", "import"]
+const DATA_EXTENSIONS : PackedStringArray = ["json", "cfg", "ini", "txt", "csv", "xml", "yaml", "yml"]
 const CHARACTERS : String = "abcdefghijklmnopqrstuvwxyz0123456789"
 const NAME_LENGTH : int = 16
 
@@ -34,8 +34,13 @@ var _files : Dictionary # The files that may get another path, by their path
 var _kept : Dictionary # The files that keep their path, by their path
 var _paths : Dictionary # The new path of each file that gets one, by its path
 var _sources : Dictionary # The path of each file that got another, by its new path
-var _named : Array # The paths that something names, as [where, line, path]
+var _named : Array # The paths that something names, as [where, line, path, whether by the file it was imported to]
+var _imported : Dictionary # The files each imported file was imported to, by its path
+var _imported_sources : Dictionary # The imported file of each file one was imported to, by its path
+var _imported_paths : Dictionary # The new path of each file an imported file was imported to, by its path
 var _built : Dictionary # The beginnings of paths that are built, as [where, line] of the first, by the beginning
+var _names : Dictionary # The paths of the files of each name, as "icon.png", by that name
+var _folders : Dictionary # The folders whose files keep their paths, as [where, line, the name] of the first, by the folder
 
 
 func _init(files : PackedStringArray) -> void:
@@ -45,6 +50,25 @@ func _init(files : PackedStringArray) -> void:
 
 func is_renamed_file(path : String) -> bool:
 	return _files.has(path)
+
+
+## Adds a file that Godot imports, as an image, with the files it was imported to, which get other paths
+## along with it
+func add_imported(path : String, imported_to : PackedStringArray) -> void:
+	_files[path] = true
+	_imported[path] = imported_to
+	for file in imported_to:
+		_imported_sources[file] = path
+
+
+## Whether the file is one that Godot imports and that gets another path
+func is_renamed_import(path : String) -> bool:
+	return _imported.has(path) and _paths.has(path)
+
+
+## The path that the file an imported file was imported to gets, which is its own if that one keeps its path
+func get_imported_path(file : String) -> String:
+	return _imported_paths.get(file, file)
 
 
 ## Keeps the path of the file, for something that finds it by that path which cannot be replaced
@@ -59,9 +83,13 @@ func keep_named(where : String, line : int, path : String, quiet : bool = false)
 	if path.begins_with("uid://"):
 		var id : int = ResourceUID.text_to_id(path)
 		path = ResourceUID.get_id_path(id) if ResourceUID.has_id(id) else ""
+	# The file something was imported to stands for what was imported
+	var by_import : bool = _imported_sources.has(path)
+	if by_import:
+		path = _imported_sources[path]
 	if _files.has(path):
 		if !_kept.has(path) and !quiet:
-			_named.append([where, line, path])
+			_named.append([where, line, path, by_import])
 		_kept[path] = true
 	elif path:
 		keep_built(where, line, path)
@@ -76,6 +104,23 @@ func keep_built(where : String, line : int, path : String) -> void:
 	if path.length() <= "res://".length() or !path.begins_with("res://") or _built.has(path):
 		return
 	_built[path] = [where, line]
+
+
+## A string that is the name of a file, as "icon.png", or the end of its path, as "icons/icon.png", may be
+## put together with the folder of another file, as in texture.resource_path.get_base_dir().path_join("icon.png"),
+## which finds it only as long as both keep their paths: every file of the folder of such a file keeps its
+## path. Takes the files as they are when it is first called
+func keep_by_name(where : String, line : int, text : String) -> void:
+	if _names.is_empty():
+		for path : String in _files:
+			if !_names.has(path.get_file()):
+				_names[path.get_file()] = PackedStringArray()
+			_names[path.get_file()].append(path)
+	if !_names.has(text.get_file()):
+		return
+	for path : String in _names[text.get_file()]:
+		if path.ends_with("/" + text.trim_prefix("./").trim_prefix("/")) and !_folders.has(path.get_base_dir()):
+			_folders[path.get_base_dir()] = [where, line, text]
 
 
 ## Keeps the paths that the text names, as a data file does
@@ -93,6 +138,9 @@ func assign(seed : int, prefix : String, folders : PackedStringArray = []) -> vo
 		for path : String in _files:
 			if path.begins_with(beginning):
 				_kept[path] = true
+	for path : String in _files:
+		if _folders.has(path.get_base_dir()):
+			_kept[path] = true
 
 	var taken : Dictionary
 	for path : String in _files:
@@ -117,13 +165,25 @@ func assign(seed : int, prefix : String, folders : PackedStringArray = []) -> vo
 		taken[new_path.to_lower()] = true
 		_paths[path] = new_path
 		_sources[new_path] = path
+		# The files it was imported to stay in their folder, and keep what tells the kind of file
+		for file : String in _imported.get(path, []):
+			random.seed = hash(file) + seed
+			var new_file : String
+			while !new_file or taken.has(new_file.to_lower()):
+				var name : String = prefix
+				for i in NAME_LENGTH:
+					name += CHARACTERS[random.randi() % CHARACTERS.length()]
+				new_file = file.get_base_dir().path_join(name + "." + file.get_extension())
+			taken[new_file.to_lower()] = true
+			_imported_paths[file] = new_file
 
 
 ## What the export prints about the files that keep their paths
 func get_messages() -> PackedStringArray:
 	var messages : PackedStringArray
 	for named in _named:
-		messages.append("GDMaim - %s:%d: \"%s\" keeps its path, as this names it." % [named[0], named[1] + 1, named[2]])
+		var names : String = "the file it was imported to" if named[3] else "it"
+		messages.append("GDMaim - %s:%d: \"%s\" keeps its path, as this names %s." % [named[0], named[1] + 1, named[2], names])
 	for beginning : String in _built:
 		var count : int = 0
 		for path : String in _files:
@@ -133,6 +193,13 @@ func get_messages() -> PackedStringArray:
 			continue
 		var files : String = "of a file, which keeps its path" if count == 1 else "of %d files, which keep their paths" % count
 		messages.append("GDMaim - %s:%d: \"%s\" may begin the path %s." % [_built[beginning][0], _built[beginning][1] + 1, beginning, files])
+	for folder : String in _folders:
+		var count : int = 0
+		for path : String in _files:
+			if path.get_base_dir() == folder:
+				count += 1
+		var files : String = "whose file keeps its path" if count == 1 else "whose %d files keep their paths" % count
+		messages.append("GDMaim - %s:%d: \"%s\" is the name of a file of %s, %s." % [_folders[folder][0], _folders[folder][1] + 1, _folders[folder][2], folder, files])
 	return messages
 
 

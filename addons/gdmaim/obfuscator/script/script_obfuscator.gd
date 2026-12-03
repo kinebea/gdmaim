@@ -1475,6 +1475,21 @@ func find_path_strings() -> Array:
 	return found
 
 
+## The strings that find_path_strings() leaves out, each one as [its text, line of source], one of which
+## may be the name of a file that is put together with a folder, as in folder.path_join("icon.png")
+func find_plain_strings() -> Array:
+	var tokens : Array[_Token] = _get_code_tokens()
+	var found : Array = []
+	for i in tokens.size():
+		if !tokens[i].is_string_literal():
+			continue
+		var text : String = tokens[i].get_value(false)
+		var is_relative : bool = i >= 1 and ((i >= 2 and tokens[i - 1].is_punctuator("(") and tokens[i - 2].is_keyword("preload")) or tokens[i - 1].is_keyword("extends"))
+		if !text.is_empty() and !text.contains("://") and !is_relative:
+			found.append([text, tokens[i].source_line])
+	return found
+
+
 func _is_exclude_required(src : String) -> bool:
 	var _str : String = "{0}{1}".format([_Settings.current.preprocessor_prefix, _PreprocessorHints.EXCLUDE_HINT])
 	var x : int = src.find(_str)

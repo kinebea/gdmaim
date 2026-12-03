@@ -80,6 +80,7 @@ func _ready() -> void:
 		"export/kept_names": "res://cases/export/kept_names.gd",
 		"export/checked_autoloads": "res://cases/export/checked_autoloads.gd",
 		"files/renamed_files": "res://cases/files/renamed_files.gd",
+		"files/renamed_imports": "res://cases/files/renamed_imports.gd",
 	}
 	for case_name in cases:
 		var result : String = await run(cases[case_name])

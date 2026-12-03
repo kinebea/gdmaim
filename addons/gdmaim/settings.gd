@@ -20,6 +20,7 @@ var inline_enums : bool = false
 var obfuscate_export_vars : bool = true
 var keep_warned_names : bool = true
 var rename_files : bool = true
+var rename_imported_files : bool = true
 var obfuscate_signals : bool = true
 var symbol_target_length : int = 30
 var symbol_prefix : String = "__"
@@ -105,6 +106,7 @@ func initialize_settings(make_as_global_settings : bool = false, force_load_conf
 	add_entry("obfuscate_export_vars", "export_vars", "Obfuscate Export Vars", "If true, obfuscate export variables.\nNote: Requires scenes and resources which modify custom export vars to be saved as '*.tscn' and '*.tres', respectively.")
 	add_entry("keep_warned_names", "keep_warned_names", "Keep Warned Names", "If true, a member keeps its name when GDMaim finds that something would no longer find it once renamed, like get(\"speed\"), a name built from a string or a value of a scene given to get(). The export prints each name kept, and where.\nIf false, they are renamed and the export warns about them instead, saying which hint would keep them working.")
 	add_entry("rename_files", "rename_files", "Rename Files", "If true, the scripts, scenes and resources saved as text ('.gd', '.tscn', '.tres', '.gdshader') are exported under random names, all in res:// (those of addons in res://addons, for their warnings), and the paths that name them are changed along with them.\nA file keeps its path when the project settings name it, like an autoload, when a data file names it, or when a script builds its path, as in \"res://levels/\" + name. The export prints each one that keeps its path for that.")
+	add_entry("rename_imported_files", "rename_imported_files", "Rename Imported Files", "If true, the files Godot imports, like images, sounds, fonts and models, are exported under random names as well, along with the files they were imported to.\nA file keeps its path for the same reasons as with 'Rename Files', and when an imported file uses it, as a model its images.\n\nRequires 'Rename Files' Enabled")
 	#add_entry("obfuscate_signals", "signals", "Obfuscate Signals", "If true, obfuscate signals.")
 	add_entry("shuffle_top_level", "shuffle_top_level", "Shuffle Top-Level Declarations", "If true, shuffles all top-level declarations of variables, functions, signals, etc.")
 	# Under another key than the one this setting had while it did nothing, which every configuration saved as true

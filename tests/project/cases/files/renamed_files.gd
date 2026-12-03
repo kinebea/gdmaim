@@ -39,18 +39,18 @@ func run_case() -> String:
 		return "a path that a data file names"
 	if !OS.has_feature("renamed") or OS.has_feature("paths_kept"):
 		return "ok"
-	# The paths of the source, built so that they are not renamed
+	# The paths of the source, built so that they are not renamed, nor taken for the name of a file
 	var target : Script = FrTarget
-	if target.resource_path.begins_with(_source("cases/")) or ResourceLoader.exists(_source("cases/files/data/fr_target.gd")):
+	if target.resource_path.begins_with(_source("cases/")) or ResourceLoader.exists(_source("cases/files/data/fr_target", "gd")):
 		return "a script keeps its path"
 	var addon : Script = FrAddon
 	if !addon.resource_path.begins_with(_source("addons/")) or addon.resource_path.begins_with(_source("addons/fr_addon/")):
 		return "a script of an addon leaves the folder of addons, or keeps its path"
-	if ResourceLoader.exists(_source("cases/files/data/fr_scene.tscn")) or ResourceLoader.exists(_source("cases/files/data/fr_uid.tscn")):
+	if ResourceLoader.exists(_source("cases/files/data/fr_scene", "tscn")) or ResourceLoader.exists(_source("cases/files/data/fr_uid", "tscn")):
 		return "a scene keeps its path"
-	if !ResourceLoader.exists(_source("cases/files/built/fr_item_2.tres")) or !ResourceLoader.exists(_source("cases/files/data/fr_from_data.tres")):
+	if !ResourceLoader.exists(_source("cases/files/built/fr_item_2", "tres")) or !ResourceLoader.exists(_source("cases/files/data/fr_from_data", "tres")):
 		return "a file whose path is built or named by data does not keep it"
 	return "ok"
 
-func _source(path : String) -> String:
-	return "res:/" + "/" + path
+func _source(path : String, extension : String = "") -> String:
+	return "res:/" + "/" + path + ("." + extension if extension else "")

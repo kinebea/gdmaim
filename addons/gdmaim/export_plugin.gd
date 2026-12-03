@@ -549,7 +549,9 @@ func _export_file(path : String, type : String, features : PackedStringArray) ->
 	var ext : String = path.get_extension()
 	# The path it is exported under, which Rename Files may have changed
 	var target : String = _renamer.get_path(path) if _renamer else path
-	if ext == "ico":
+	if _renamer and _renamer.is_renamed_import(path):
+		_export_imported(path, target, features)
+	elif ext == "ico":
 		skip() #HACK
 		add_file(path, FileAccess.get_file_as_bytes(path), true) #HACK
 	elif ext == "tres" or ext == "tscn":
@@ -620,6 +622,30 @@ func _export_file(path : String, type : String, features : PackedStringArray) ->
 			return
 		skip()
 		add_file(target, data.to_utf8_buffer(), false)
+
+
+# Exports a file that Godot imports under the path it got, the way Godot does under its own: the files
+# it was imported to, those of the features of the export alone, and what leads to them, which Godot
+# looks for next to the path a file is loaded by
+func _export_imported(path : String, target : String, features : PackedStringArray) -> void:
+	var config := ConfigFile.new()
+	if config.load(path + ".import") != OK:
+		return
+	skip()
+	for key in config.get_section_keys("remap"):
+		if key != "path" and !key.begins_with("path."):
+			continue
+		if key != "path" and !features.has(key.get_slice(".", 1)):
+			config.erase_section_key("remap", key)
+			continue
+		var file : String = str(config.get_value("remap", key))
+		add_file(_renamer.get_imported_path(file), FileAccess.get_file_as_bytes(file), false)
+		config.set_value("remap", key, _renamer.get_imported_path(file))
+	# What only the editor needs, which names the file by its path
+	for section in ["deps", "params"]:
+		if config.has_section(section):
+			config.erase_section(section)
+	add_file(target + ".import", config.encode_to_text().to_utf8_buffer(), false)
 
 
 # Adds a file that gets another extension than the one it is loaded by, as a script turned into binary
@@ -888,10 +914,52 @@ func _rename_files() -> void:
 				files.append(path)
 	_renamer = _FileRenamer.new(files)
 
+	# The files Godot imports, as images, sounds and models, with the files it imported them to
+	var imported_types : Dictionary # What each one is imported as, by its path
+	var import_settings : Dictionary # The settings of each import, by the path of its file, at the lines they are on
+	for import_path in _get_files("res://", ".import"):
+		var path : String = import_path.trim_suffix(".import")
+		if path.begins_with(_addon_path) or _is_excluded(path, excluded) or !FileAccess.file_exists(path):
+			continue
+		var text : String = FileAccess.get_file_as_string(import_path)
+		var params : int = text.find("[params]")
+		if params >= 0:
+			import_settings[import_path] = "\n".repeat(text.count("\n", 0, params)) + text.substr(params)
+		var config := ConfigFile.new()
+		if !settings.rename_imported_files or config.parse(text) != OK or !config.has_section("remap"):
+			continue
+		var imported_to : PackedStringArray
+		for key in config.get_section_keys("remap"):
+			if key == "path" or key.begins_with("path."):
+				imported_to.append(str(config.get_value("remap", key)))
+		# One that is kept as it is, or imported to files of its own, as a CSV file to its translations, is
+		# left to Godot
+		if imported_to.is_empty() or str(config.get_value("remap", "importer", "")) in ["keep", "skip"]:
+			continue
+		_renamer.add_imported(path, imported_to)
+		imported_types[path] = str(config.get_value("remap", "type", ""))
+
 	# What the project settings name, like the autoloads, the main scene or a theme, which goes without saying
 	_renamer.keep_named_in("res://project.godot", FileAccess.get_file_as_string("res://project.godot"), true)
 	for path : String in _autoloads:
 		_renamer.keep(path)
+
+	# The settings of an import may name files, as the fallbacks of a font, where the path cannot be replaced
+	for import_path : String in import_settings:
+		_renamer.keep_named_in(import_path, import_settings[import_path])
+
+	# What an imported file uses, as a model its images, is named in the file it was imported to, where the
+	# path cannot be replaced. Images and sounds use nothing
+	for path : String in imported_types:
+		var type : String = imported_types[path]
+		if type.begins_with("CompressedTexture") or type.begins_with("AudioStream") or type in ["Image", "BitMap", "DPITexture"]:
+			continue
+		for dependency in ResourceLoader.get_dependencies(path):
+			# As "path", or as "uid::type::path"
+			var parts : PackedStringArray = dependency.split("::")
+			_renamer.keep_named(path, 0, parts[0])
+			if parts.size() >= 3:
+				_renamer.keep_named(path, 0, parts[2])
 
 	# The data files, which may name files by their paths
 	for ext in _FileRenamer.DATA_EXTENSIONS:
@@ -902,14 +970,15 @@ func _rename_files() -> void:
 			if file and file.get_length() <= 1 << 22:
 				_renamer.keep_named_in(path, file.get_as_text())
 
-	# The values of scenes and resources which are not the path of a file, but may begin some
+	# The values of scenes and resources which are not the path of a file, but may begin some, or be the
+	# path of the file something was imported to
 	for path in files:
 		if path.get_extension() in ["tscn", "tres"]:
 			var text : String = FileAccess.get_file_as_string(path)
 			for found in _FileRenamer.c_quoted.search_all(text):
 				var named : String = found.get_string(1)
 				if named.begins_with("res://") and !_renamer.is_renamed_file(named):
-					_renamer.keep_built(path, text.count("\n", 0, found.get_start()) if found.get_start() > 0 else 0, named)
+					_renamer.keep_named(path, text.count("\n", 0, found.get_start()) if found.get_start() > 0 else 0, named)
 
 	# The strings of the scripts: a path of a file is replaced, anything else that names one keeps it
 	var replaced : Array # As [the token, the path it names]
@@ -931,6 +1000,9 @@ func _rename_files() -> void:
 			else:
 				for named in _FileRenamer.c_unquoted.search_all(text):
 					_renamer.keep_named(file, found[1], named.get_string())
+		# The name of a file may be put together with the folder of another
+		for found in obfuscator.find_plain_strings():
+			_renamer.keep_by_name(file, found[1], found[0])
 
 	# Since Godot 4.7, an export only keeps the classes of the scripts it finds by the paths of the source
 	if Engine.get_version_info().hex >= 0x040700:
