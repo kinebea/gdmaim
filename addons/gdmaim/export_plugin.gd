@@ -17,6 +17,9 @@ const _FileRenamer := preload("obfuscator/file_renamer.gd")
 const SOURCE_MAP_EXT : String = ".gd.map"
 const GODOT_CLASS_CACHE_FILE : String = "global_script_class_cache.cfg"
 const GODOT_EXTENSION_LIST_FILE : String = "extension_list.cfg"
+# The sections of the project settings that only the editor goes by: the colors of folders, the plugins, the
+# warnings of scripts, how the editor runs and exports the project
+const EDITOR_SETTINGS : PackedStringArray = ["file_customization", "editor", "editor_plugins", "debug"]
 
 var settings : _Settings
 
@@ -942,8 +945,18 @@ func _rename_files() -> void:
 		_renamer.add_imported(path, imported_to)
 		imported_types[path] = str(config.get_value("remap", "type", ""))
 
-	# What the project settings name, like the autoloads, the main scene or a theme, which goes without saying
-	_renamer.keep_named_in("res://project.godot", FileAccess.get_file_as_string("res://project.godot"), true)
+	# What the project settings name, like the autoloads, the main scene or a theme, which goes without saying.
+	# The settings that only the editor goes by say nothing about the game, as the colors of folders
+	var project_settings : PackedStringArray = FileAccess.get_file_as_string("res://project.godot").split("\n")
+	var section : String
+	var section_header := RegEx.create_from_string("^\\[([A-Za-z0-9_]+)\\]\\s*$")
+	for i in project_settings.size():
+		var header : RegExMatch = section_header.search(project_settings[i])
+		if header:
+			section = header.get_string(1)
+		elif section in EDITOR_SETTINGS:
+			project_settings[i] = ""
+	_renamer.keep_named_in("res://project.godot", "\n".join(project_settings), true)
 	for path : String in _autoloads:
 		_renamer.keep(path)
 
@@ -964,10 +977,14 @@ func _rename_files() -> void:
 			if parts.size() >= 3:
 				_renamer.keep_named(path, 0, parts[2])
 
-	# The data files, which may name files by their paths
+	# The data files, which may name files by their paths. Only those the game gets to read: a file that
+	# is no resource, as a JSON file is one, is exported when the preset includes it, and a hidden one never
+	var included : PackedStringArray = get_export_preset().get_include_filter().split(",", false)
 	for ext in _FileRenamer.DATA_EXTENSIONS:
 		for path in _get_files("res://", "." + ext):
 			if path.begins_with(_addon_path) or path.begins_with("res://export_presets.cfg") or _is_excluded(path, excluded):
+				continue
+			if path.get_file().begins_with(".") or !(ResourceLoader.exists(path) or _is_excluded(path, included)):
 				continue
 			var file : FileAccess = FileAccess.open(path, FileAccess.READ)
 			if file and file.get_length() <= 1 << 22:

@@ -11,12 +11,16 @@ const FrTarget := preload("res://cases/files/data/fr_target.gd")
 const FrRelative := preload("data/fr_relative.gd")
 const FrAddon := preload("res://addons/fr_addon/fr_addon.gd")
 const FrSecret := preload("res://cases/files/secret/fr_secret.gd")
+const FrColored := preload("res://cases/files/colored/fr_colored.gd")
+const FrUnnamed := preload("res://cases/files/unnamed/fr_unnamed.gd")
 
 func run_case() -> String:
 	if FrTarget.new().fr_value() != 1:
 		return "a preloaded path"
 	if FrAddon.new().fr_value() != 5:
 		return "a script of an addon"
+	if FrColored.new().fr_value() != 7 or FrUnnamed.new().fr_value() != 8:
+		return "a script in a folder with a color, or one that a file which is not exported names"
 	if FrSecret.new().fr_value() != 6:
 		return "a script in a folder that is encrypted"
 	var secret_image : Texture2D = load("res://cases/files/secret/fr_secret.svg")
@@ -49,6 +53,13 @@ func run_case() -> String:
 	var target : Script = FrTarget
 	if target.resource_path.begins_with(_source("cases/")) or ResourceLoader.exists(_source("cases/files/data/fr_target", "gd")):
 		return "a script keeps its path"
+	# What only the editor goes by, or what the game cannot read, keeps no path
+	var colored : Script = FrColored
+	if colored.resource_path.begins_with(_source("cases/")):
+		return "a script in a folder that has a color in the editor keeps its path"
+	var unnamed : Script = FrUnnamed
+	if unnamed.resource_path.begins_with(_source("cases/")):
+		return "a script that a data file names which is not exported keeps its path"
 	# What an encryption filter of the preset names by its folder is only encrypted under its own path
 	var secret : Script = FrSecret
 	if secret.resource_path.begins_with(_source("cases/files/secret/")) != OS.has_feature("encrypted_folder"):

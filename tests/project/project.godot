@@ -22,3 +22,9 @@ locale/translations=PackedStringArray("res://i18n/strings.en.translation")
 
 ; Both kinds of compressed images are imported, of which an export for a desktop takes one
 textures/vram_compression/import_etc2_astc=true
+
+[file_customization]
+
+folder_colors={
+"res://cases/files/colored/": "red"
+}

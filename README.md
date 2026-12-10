@@ -91,8 +91,8 @@ To configure this plugin, open the GDMaim dock on the bottom left, right next to
 
 A file keeps its path when GDMaim cannot change all that finds it by that path:
 
-- the project settings name it, as an autoload, the main scene or a theme
-- a data file names it (`.json`, `.cfg`, `.ini`, `.txt`, `.csv`, `.xml`, `.yaml`), or the settings of an import do, as the fallbacks of a font
+- the project settings name it, as an autoload, the main scene or a theme. The settings that only the editor goes by are left out of this, as the colors of folders and the warnings of scripts
+- a data file names it (`.json`, `.cfg`, `.ini`, `.txt`, `.csv`, `.xml`, `.yaml`), or the settings of an import do, as the fallbacks of a font. Only a data file that is exported counts, which the game gets to read: a JSON file, or one that the export preset includes (`Filters to export non-resource files/folders`), and no hidden one, as `.gutconfig.json`
 - a script builds its path: every file whose path begins with a string that is put together with something else keeps its path, as with `"res://levels/" + name` or `"res://levels/level_%d.tscn" % number`. The same goes for a string that names a folder, as in `DirAccess.open("res://levels")`. A string that is no more than `res://` is not followed.
 - a script has a string that is the name of a file of its folder, as `"layer_visible.png"`, or the end of its path, as `"icons/layer_visible.png"`: such a name may be put together with the folder of another file, as in `texture.resource_path.get_base_dir().path_join("layer_visible.png")`, so every file of that folder keeps its path
 - the pack is encrypted (`Encrypt Exported PCK` of the export preset) and the filters for the files to encrypt would treat it otherwise under its new path, as `res://secret/*` does a file of that folder: Godot encrypts by the path a file is written under, so such a file keeps the one the filters are written for. A filter that goes by the kind of file, as `*.gd`, changes nothing for it
