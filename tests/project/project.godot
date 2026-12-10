@@ -17,3 +17,8 @@ enabled=PackedStringArray("res://addons/gdmaim/plugin.cfg")
 [internationalization]
 
 locale/translations=PackedStringArray("res://i18n/strings.en.translation")
+
+[rendering]
+
+; Both kinds of compressed images are imported, of which an export for a desktop takes one
+textures/vram_compression/import_etc2_astc=true

@@ -76,6 +76,7 @@ their default value.
 | `inline` | The settings GDMaim starts out with, Inline Constants and Inline Enums: every case has to do the same with values in place of names. Encode Strings is on as well, for a string that took the place of a constant to be encoded, and Check Exported Scripts. |
 | `enum_warning` | Inline Enums in a project that sets the warning `Int As Enum Without Cast` to Error: the export has to say that it leaves the keys of enums with a name as they are, and the game has to compile. The keys of an enum without a name are still replaced. |
 | `binary_preset` | A preset that exports scripts as binary tokens, which GDMaim reports as an error. |
+| `encrypted` | The settings GDMaim starts out with, and a pack encrypted by a filter that names the folder `cases/files/secret`: its files have to keep their paths, the game has to run, and `check_pack_encryption.gd` has to find them encrypted in the pack. |
 
 The lines beginning with `;` at the top of a configuration are for `run.sh`:
 
@@ -84,9 +85,11 @@ The lines beginning with `;` at the top of a configuration are for `run.sh`:
   and feature functions are removed, `untyped` if static typing is stripped, `binary` if GDMaim
   exports scripts as binary tokens, `encoded` if strings are
   exported encoded, `inlined` if the values of constants and of the keys of enums are put in place of their names,
-  `inlined_loose` if that is done for the keys of enums without a name alone, `crash` to have the game start with two errors.
+  `inlined_loose` if that is done for the keys of enums without a name alone, `crash` to have the game start with two errors, `encrypted_folder` if an encryption filter names the folder `cases/files/secret`.
 - `script_export_mode` is the GDScript export mode of the preset, text if left out.
 - `exclude_filter` is the filter of the preset for files to leave out, empty if left out.
+- `encryption_filter` is the filter of the preset for the files to encrypt. With one, the pack is encrypted with a key that is all zeros, the one Godot itself is built with, so that it still runs the pack.
+- `pack_encrypted` is a file, by its path without `res://`, that has to be encrypted in the pack. It may be given several times.
 - `export=game` exports the game instead of its pack alone, and has it checked that no library of the
   addon is left next to it. No export templates are needed: `run.sh` writes a file that passes for one.
 - `export_log` is an expression the output of the export has to match. It may be given several times.

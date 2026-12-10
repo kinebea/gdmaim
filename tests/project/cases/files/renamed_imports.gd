@@ -30,6 +30,17 @@ func run_case() -> String:
 	var built : Texture2D = load("res://cases/files/kept_assets/fr_kept_" + str(1) + ".svg")
 	if built == null or built.get_width() != 8:
 		return "an image whose path is built"
+	# An image compressed for the graphics card is imported once for each kind of them, of which the
+	# export has the one of its platform alone
+	var compressed : Texture2D = load("res://cases/files/assets/fr_vram.png")
+	if compressed == null or compressed.get_width() != 8:
+		return "an image compressed for the graphics card"
+	var imported := ConfigFile.new()
+	imported.load(compressed.resource_path + ".import")
+	if !imported.has_section_key("remap", "path.s3tc") or imported.has_section_key("remap", "path.etc2"):
+		return "the kinds of a compressed image that are exported: " + str(imported.get_section_keys("remap"))
+	if !FileAccess.file_exists(imported.get_value("remap", "path.s3tc")):
+		return "the file a compressed image was imported to"
 	var first : Texture2D = load("res://cases/files/named_assets/fr_named_1.svg")
 	var second : Texture2D = load(first.resource_path.get_base_dir().path_join("fr_named_2.svg"))
 	if second == null or second.get_width() != 14:

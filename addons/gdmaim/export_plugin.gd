@@ -913,6 +913,9 @@ func _rename_files() -> void:
 			if !path.begins_with(_addon_path) and !_is_excluded(path, excluded):
 				files.append(path)
 	_renamer = _FileRenamer.new(files)
+	# A pack is encrypted by the paths of its files, which the filters of the preset are written for
+	if get_export_preset().get_encrypt_pck():
+		_renamer.set_encryption_filters(get_export_preset().get_encryption_in_filter().split(",", false), get_export_preset().get_encryption_ex_filter().split(",", false))
 
 	# The files Godot imports, as images, sounds and models, with the files it imported them to
 	var imported_types : Dictionary # What each one is imported as, by its path

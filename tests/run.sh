@@ -107,7 +107,13 @@ for config in $configs; do
 	features="$(option "$config" features)"
 	script_mode="$(option "$config" script_export_mode)"
 	exclude="$(option "$config" exclude_filter)"
-	sed -i.bak "s|^custom_features=.*|custom_features=\"$features\"|; s|^script_export_mode=.*|script_export_mode=${script_mode:-0}|; s|^exclude_filter=.*|exclude_filter=\"$exclude\"|" export_presets.cfg
+	# An encryption filter has the pack encrypted, with the key Godot itself is built with, which is all
+	# zeros, so that it still runs the pack
+	encryption="$(option "$config" encryption_filter)"
+	encrypt=false
+	[ -n "$encryption" ] && encrypt=true
+	export GODOT_SCRIPT_ENCRYPTION_KEY=0000000000000000000000000000000000000000000000000000000000000000
+	sed -i.bak "s|^custom_features=.*|custom_features=\"$features\"|; s|^script_export_mode=.*|script_export_mode=${script_mode:-0}|; s|^exclude_filter=.*|exclude_filter=\"$exclude\"|; s|^encryption_include_filters=.*|encryption_include_filters=\"$encryption\"|; s|^encrypt_pck=.*|encrypt_pck=$encrypt|" export_presets.cfg
 	cp "$class_cache" out/class_cache.before
 	rm -f out/test.pck out/test.exe out/*gdbc*
 	rm -rf addons/gdmaim/source_maps
@@ -258,6 +264,17 @@ for config in $configs; do
 			fail "check pack | a script loaded after the autoloads were freed: $(grep -m1 -E "previously freed|CrashHandler" "out/check_pack.$config.log")"
 		else
 			pass
+		fi
+	fi
+
+	# The files that the encryption filter of the configuration has to have encrypted in the pack
+	if [ -f out/test.pck ] && [ -n "$(options "$config" pack_encrypted)" ]; then
+		limit 120 "$godot" --headless --path . -s "$tests/check_pack_encryption.gd" -- res://out/test.pck $(options "$config" pack_encrypted) > "out/encryption.$config.log" 2>&1
+		grep '^\[CASE\] FAIL' "out/encryption.$config.log" | sed 's/^\[CASE\] /  /'
+		passed_here=$((passed_here + $(grep -c '^\[CASE\] PASS' "out/encryption.$config.log")))
+		failed_here=$((failed_here + $(grep -c '^\[CASE\] FAIL' "out/encryption.$config.log")))
+		if ! grep -q '^\[DONE\]' "out/encryption.$config.log"; then
+			fail "encryption | the check did not run to the end, see $project/out/encryption.$config.log"
 		fi
 	fi
 

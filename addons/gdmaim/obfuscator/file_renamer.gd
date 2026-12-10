@@ -41,6 +41,8 @@ var _imported_paths : Dictionary # The new path of each file an imported file wa
 var _built : Dictionary # The beginnings of paths that are built, as [where, line] of the first, by the beginning
 var _names : Dictionary # The paths of the files of each name, as "icon.png", by that name
 var _folders : Dictionary # The folders whose files keep their paths, as [where, line, the name] of the first, by the folder
+var _encryption_filters : Array # The patterns for the paths that are encrypted, and for those that are not, if the pack is encrypted
+var _kept_encrypted : PackedStringArray # The files that keep their paths for the pack to have them encrypted or not as before
 
 
 func _init(files : PackedStringArray) -> void:
@@ -162,25 +164,64 @@ func assign(seed : int, prefix : String, folders : PackedStringArray = []) -> vo
 			for i in NAME_LENGTH:
 				name += CHARACTERS[random.randi() % CHARACTERS.length()]
 			new_path = folder + "/" + name + "." + path.get_extension()
-		taken[new_path.to_lower()] = true
-		_paths[path] = new_path
-		_sources[new_path] = path
 		# The files it was imported to stay in their folder, and keep what tells the kind of file
+		var new_files : Dictionary # By the file it was imported to
 		for file : String in _imported.get(path, []):
 			random.seed = hash(file) + seed
 			var new_file : String
-			while !new_file or taken.has(new_file.to_lower()):
+			while !new_file or taken.has(new_file.to_lower()) or new_files.values().has(new_file):
 				var name : String = prefix
 				for i in NAME_LENGTH:
 					name += CHARACTERS[random.randi() % CHARACTERS.length()]
 				new_file = file.get_base_dir().path_join(name + "." + file.get_extension())
-			taken[new_file.to_lower()] = true
-			_imported_paths[file] = new_file
+			new_files[file] = new_file
+
+		# A pack is encrypted by the paths its files are written under: one that a filter would no longer go
+		# for under its new path, or would only go for then, keeps the one it has
+		var changes : bool = _is_encrypted(path + ".import") != _is_encrypted(new_path + ".import") if _imported.has(path) else _is_encrypted(path) != _is_encrypted(new_path)
+		for file : String in new_files:
+			changes = changes or _is_encrypted(file) != _is_encrypted(new_files[file])
+		if changes:
+			_kept[path] = true
+			_kept_encrypted.append(path)
+			continue
+
+		taken[new_path.to_lower()] = true
+		_paths[path] = new_path
+		_sources[new_path] = path
+		for file : String in new_files:
+			taken[new_files[file].to_lower()] = true
+			_imported_paths[file] = new_files[file]
+
+
+## The filters by which the pack is encrypted, as the export preset has them, each a list of patterns:
+## a file is encrypted when one of the first matches its path and none of the second does. Without them,
+## nothing is encrypted
+func set_encryption_filters(include : PackedStringArray, exclude : PackedStringArray) -> void:
+	_encryption_filters = [include, exclude]
+
+
+# Whether the pack has the file of that path encrypted, the way Godot decides on it
+func _is_encrypted(path : String) -> bool:
+	if _encryption_filters.is_empty():
+		return false
+	var encrypted : bool = false
+	for i in 2:
+		for filter : String in _encryption_filters[i]:
+			filter = filter.strip_edges()
+			if !filter.is_empty() and (path.matchn(filter) or path.trim_prefix("res://").matchn(filter)):
+				encrypted = i == 0
+	return encrypted
 
 
 ## What the export prints about the files that keep their paths
 func get_messages() -> PackedStringArray:
 	var messages : PackedStringArray
+	if _kept_encrypted.size() == 1:
+		messages.append("GDMaim - \"%s\" keeps its path, which the encryption filters of the export preset go by." % _kept_encrypted[0])
+	elif _kept_encrypted.size() > 1:
+		var more : String = "1 more file" if _kept_encrypted.size() == 2 else "%d more files" % (_kept_encrypted.size() - 1)
+		messages.append("GDMaim - \"%s\" and %s keep their paths, which the encryption filters of the export preset go by." % [_kept_encrypted[0], more])
 	for named in _named:
 		var names : String = "the file it was imported to" if named[3] else "it"
 		messages.append("GDMaim - %s:%d: \"%s\" keeps its path, as this names %s." % [named[0], named[1] + 1, named[2], names])

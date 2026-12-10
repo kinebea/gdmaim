@@ -10,12 +10,18 @@ extends RefCounted
 const FrTarget := preload("res://cases/files/data/fr_target.gd")
 const FrRelative := preload("data/fr_relative.gd")
 const FrAddon := preload("res://addons/fr_addon/fr_addon.gd")
+const FrSecret := preload("res://cases/files/secret/fr_secret.gd")
 
 func run_case() -> String:
 	if FrTarget.new().fr_value() != 1:
 		return "a preloaded path"
 	if FrAddon.new().fr_value() != 5:
 		return "a script of an addon"
+	if FrSecret.new().fr_value() != 6:
+		return "a script in a folder that is encrypted"
+	var secret_image : Texture2D = load("res://cases/files/secret/fr_secret.svg")
+	if secret_image == null or secret_image.get_width() != 18:
+		return "an image in a folder that is encrypted"
 	if FrRelative.new().fr_value() != 2:
 		return "a preloaded path relative to the script, or one it extends"
 	var scene : Node = load("res://cases/files/data/fr_scene.tscn").instantiate()
@@ -43,6 +49,12 @@ func run_case() -> String:
 	var target : Script = FrTarget
 	if target.resource_path.begins_with(_source("cases/")) or ResourceLoader.exists(_source("cases/files/data/fr_target", "gd")):
 		return "a script keeps its path"
+	# What an encryption filter of the preset names by its folder is only encrypted under its own path
+	var secret : Script = FrSecret
+	if secret.resource_path.begins_with(_source("cases/files/secret/")) != OS.has_feature("encrypted_folder"):
+		return "a script in a folder that is encrypted: " + ("keeps its path" if !OS.has_feature("encrypted_folder") else "does not keep its path")
+	if secret_image.resource_path.begins_with(_source("cases/files/secret/")) != OS.has_feature("encrypted_folder"):
+		return "an image in a folder that is encrypted: " + ("keeps its path" if !OS.has_feature("encrypted_folder") else "does not keep its path")
 	var addon : Script = FrAddon
 	if !addon.resource_path.begins_with(_source("addons/")) or addon.resource_path.begins_with(_source("addons/fr_addon/")):
 		return "a script of an addon leaves the folder of addons, or keeps its path"
